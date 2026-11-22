@@ -1,0 +1,75 @@
+name: APK Omni Notes
+
+on:
+  push:
+    branches: [omni-notes]
+    paths:
+      - '.github/workflows/omni-notes-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: omni-notes-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Télécharger et décompresser le projet
+        run: |
+          set -e
+          curl -sSL -o omninotes-src.zip "https://drive.usercontent.google.com/download?id=1oTzEZv7vRblrRnVB5qnjyW9ONOLkQusF&export=download&confirm=t"
+          echo "8d6e2a7f80a9f1c68ca962b7581e189856a467bc92ba4ac0d6fcd3709ccff698  omninotes-src.zip" | sha256sum -c -
+          rm -rf omninotes && mkdir omninotes
+          unzip -q omninotes-src.zip -d omninotes && rm omninotes-src.zip
+          mkdir -p omninotes/app/src/main/assets/www
+          cp omninotes/docs/index.html omninotes/app/src/main/assets/www/index.html
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: SDK Android
+        run: |
+          set -e
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/android-sdk}}"
+          SM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SM" ]; then
+            mkdir -p "$SDK/cmdline-tools"
+            curl -sSL -o /tmp/clt.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            unzip -q /tmp/clt.zip -d /tmp/clt && rm -rf "$SDK/cmdline-tools/latest" && mv /tmp/clt/cmdline-tools "$SDK/cmdline-tools/latest"
+          fi
+          yes | "$SM" --sdk_root="$SDK" --licenses > /dev/null || true
+          "$SM" --sdk_root="$SDK" "platforms;android-35" "build-tools;35.0.0" "platform-tools" > /dev/null
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "sdk.dir=$SDK" > omninotes/local.properties
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Compiler l'APK
+        working-directory: omninotes
+        run: gradle --no-daemon assembleRelease -PversionCode=${{ github.run_number }}
+
+      - name: Publier l'APK dans la branche (apk/OmniNotes.apk)
+        run: |
+          mkdir -p apk
+          cp omninotes/app/build/outputs/apk/release/app-release.apk apk/OmniNotes.apk
+          echo "{\"version\": \"1.${{ github.run_number }}\", \"date\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > apk/version.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apk/OmniNotes.apk apk/version.json
+          git commit -m "APK Omni Notes 1.${{ github.run_number }}"
+          git push
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OmniNotes-1.${{ github.run_number }}
+          path: apk/OmniNotes.apk
