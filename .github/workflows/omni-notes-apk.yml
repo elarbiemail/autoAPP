@@ -5,6 +5,7 @@ on:
     branches: [omni-notes]
     paths:
       - '.github/workflows/omni-notes-apk.yml'
+      - 'source.txt'
   workflow_dispatch:
 
 permissions:
@@ -23,8 +24,9 @@ jobs:
       - name: Télécharger et décompresser le projet
         run: |
           set -e
-          curl -sSL -o omninotes-src.zip "https://drive.usercontent.google.com/download?id=1oTzEZv7vRblrRnVB5qnjyW9ONOLkQusF&export=download&confirm=t"
-          echo "8d6e2a7f80a9f1c68ca962b7581e189856a467bc92ba4ac0d6fcd3709ccff698  omninotes-src.zip" | sha256sum -c -
+          read SRC_ID SRC_SHA < source.txt
+          curl -sSL -o omninotes-src.zip "https://drive.usercontent.google.com/download?id=${SRC_ID}&export=download&confirm=t"
+          echo "${SRC_SHA}  omninotes-src.zip" | sha256sum -c -
           rm -rf omninotes && mkdir omninotes
           unzip -q omninotes-src.zip -d omninotes && rm omninotes-src.zip
           mkdir -p omninotes/app/src/main/assets/www
