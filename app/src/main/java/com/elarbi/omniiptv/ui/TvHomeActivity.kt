@@ -270,6 +270,16 @@ open class TvHomeActivity : FragmentActivity() {
                 .setNegativeButton("Plus tard", null).show()
             return
         }
+        // Touche Accueil demandée mais service pas encore actif (pas de page Accessibilité sur ce téléviseur).
+        if (Launcher.keyMode(this) && !Launcher.serviceEnabled(this) && !Launcher.enableServiceDirect(this) && !Launcher.askedAuto) {
+            Launcher.askedAuto = true
+            AlertDialog.Builder(this).setTitle("Activer la touche Accueil")
+                .setMessage("La touche Accueil (maison) n'ouvre pas encore Omni IPTV : le service n'est pas activé, et ce téléviseur " +
+                    "n'a peut-être pas de page Accessibilité. Omni peut le régler elle-même (configuration automatique).")
+                .setPositiveButton("Configuration automatique") { _, _ -> LauncherUi.autoSetup(this) }
+                .setNegativeButton("Plus tard", null).show()
+            return
+        }
         if (!isHome && !Launcher.asked && Launcher.suggested(this)) {
             Launcher.asked = true
             AlertDialog.Builder(this).setTitle("Utiliser Omni IPTV comme écran d'accueil ?")

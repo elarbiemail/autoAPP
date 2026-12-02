@@ -137,6 +137,11 @@ object Launcher {
     fun showOnHome(ctx: Context): Boolean = prefs.getBoolean("showApps", isEnabled(ctx) || keyMode(ctx))
     fun setShowOnHome(on: Boolean) = prefs.edit().putBoolean("showApps", on).apply()
 
+    /** Proposition « configuration automatique » déjà faite. */
+    var askedAuto: Boolean
+        get() = prefs.getBoolean("askedAuto", false)
+        set(v) = prefs.edit().putBoolean("askedAuto", v).apply()
+
     /** Proposition « touche Accueil » déjà faite. */
     var askedKey: Boolean
         get() = prefs.getBoolean("askedKey", false)
