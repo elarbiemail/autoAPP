@@ -3,6 +3,8 @@
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
+            <!-- Racines Let's Encrypt (ISRG X1/X2), absentes d'Android 7.0 : sans elles, beaucoup de serveurs HTTPS échouent. -->
+            <certificates src="@raw/isrg_roots" />
             <certificates src="user" />
         </trust-anchors>
     </base-config>

@@ -587,7 +587,7 @@ class TvHomeActivity : FragmentActivity() {
     // Accueil : rangées
     // ======================================================================
     private fun buildHome(): View {
-        chip("⟳ Actualiser", false) { refreshAll(onlyShown = true) }
+        chip("↻ Actualiser", false) { refreshAll(onlyShown = true) }
         chip("▦ Multi-écran", false) { startActivity(Intent(this, MultiViewActivity::class.java)) }
         chip("＋ Ajouter une source", false) { addSourceDialog() }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1000,7 +1000,7 @@ class TvHomeActivity : FragmentActivity() {
         if (mgrSource == null || sources.none { it.id == mgrSource }) mgrSource = sources[0].id
         val sid = mgrSource!!
         val src = sources.first { it.id == sid }
-        chip("⟳ Actualiser", false) { refreshSources(listOf(src)) }
+        chip("↻ Actualiser", false) { refreshSources(listOf(src)) }
         if (src.type == SourceType.M3U || src.type == SourceType.XTREAM || src.type == SourceType.STALKER)
             chip("✎ Modifier le serveur", false) { SourcePicker.edit(this, sid) }
         chip("Outils avancés (logos, guide)", false) {
@@ -1256,8 +1256,8 @@ class TvHomeActivity : FragmentActivity() {
     private fun buildSources(): View {
         chip("＋ Ajouter une source", false) { addSourceDialog() }
         chip("📲 Recevoir du téléphone", false) { receiveFromPhone() }
-        chip("⟳ Tout actualiser", false) { refreshAll(onlyShown = false) }
-        chip("🧹 Libérer de l'espace", false) { freeSpace() }
+        chip("↻ Tout actualiser", false) { refreshAll(onlyShown = false) }
+        chip("♻ Libérer de l'espace", false) { freeSpace() }
         chip("Dépôts", false) { startActivity(Intent(this, ReposActivity::class.java)) }
         chip("Listes gratuites", false) { startActivity(Intent(this, FreeSearchActivity::class.java)) }
         val sources = Repo.sources
@@ -1311,7 +1311,7 @@ class TvHomeActivity : FragmentActivity() {
             opts += "🎬 Ouvrir dans Films" to { Prefs.setTabSource("movies", s.id); show(Sec.MOVIES); focusContent() }
             opts += "🎞 Ouvrir dans Séries" to { Prefs.setTabSource("series", s.id); show(Sec.SERIES); focusContent() }
         }
-        opts += "⟳ Actualiser chaînes et guide TV" to { refreshSources(listOf(s)) }
+        opts += "↻ Actualiser chaînes et guide TV" to { refreshSources(listOf(s)) }
         opts += "✎ Modifier (serveur, identifiants, MAC, nom)" to {
             if (s.type == SourceType.YOUTUBE) startActivity(Intent(this, YoutubeActivity::class.java)) else SourcePicker.edit(this, s.id)
         }
@@ -1329,12 +1329,12 @@ class TvHomeActivity : FragmentActivity() {
                 refreshSources(listOf(s))
             }
         }
-        opts += "🧹 Vider la liste enregistrée" to {
+        opts += "♻ Vider la liste enregistrée" to {
             confirm("Vider la liste enregistrée de « ${s.name} » ? Elle sera rechargée à la prochaine actualisation.") {
                 Repo.clearList(s.id); dropCache(s.id); invalidate()
             }
         }
-        if (s.type == SourceType.STALKER) opts += "🩺 Infos du compte et diagnostic" to { diagnostic(s) }
+        if (s.type == SourceType.STALKER) opts += "🔧 Infos du compte et diagnostic" to { diagnostic(s) }
         opts += "🗑 Supprimer la source" to {
             confirm("Supprimer « ${s.name} » et sa liste enregistrée ?") {
                 Repo.removeSource(s.id); Prefs.hiddenSources = Prefs.hiddenSources - s.id; dropCache(s.id); invalidate()

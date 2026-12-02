@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "com.elarbi.omniiptv"
-        minSdk = 26
+        minSdk = 24
         targetSdk = 34
         versionCode = 28
         versionName = "1.3.8"
@@ -41,6 +41,10 @@ android {
     lint {
         abortOnError = false
         checkReleaseBuilds = false
+        // Contrôle rapide : appels absents des anciennes versions d'Android (minSdk 24 = Android 7.0).
+        checkOnly += setOf("NewApi")
+        textReport = true
+        textOutput = file("build/reports/newapi.txt")
     }
 }
 

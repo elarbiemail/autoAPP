@@ -868,7 +868,9 @@ class PlayerActivity : FragmentActivity() {
 
     private fun enterPip() {
         try {
-            enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
+            if (android.os.Build.VERSION.SDK_INT >= 26)
+                enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
+            else @Suppress("DEPRECATION") enterPictureInPictureMode()
         } catch (e: Exception) {
             Ui.toast(this, "Image dans l'image non disponible sur cet appareil.")
         }

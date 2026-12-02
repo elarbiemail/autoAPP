@@ -34,6 +34,9 @@ object HomeScreen {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("home", Context.MODE_PRIVATE)
 
+    /** Rangées d'accueil et « Continuer à regarder » : Android 8.0 et plus seulement (sinon rien n'est publié). */
+    val supported: Boolean get() = android.os.Build.VERSION.SDK_INT >= 26
+
     private fun deepLink(ch: Channel): Uri = Uri.parse("omniiptv://play?key=" + Uri.encode(ch.key))
 
     private fun poster(ctx: Context, ch: Channel): Uri =
@@ -49,6 +52,7 @@ object HomeScreen {
 
     /** Crée (si besoin) une rangée d'accueil et renvoie son identifiant. */
     fun ensureChannel(ctx: Context, slot: String, name: String, makeDefault: Boolean): Long? {
+        if (!supported) return null
         return try {
             val pr = prefs(ctx)
             val saved = pr.getLong(slot, -1L)
@@ -84,6 +88,7 @@ object HomeScreen {
 
     /** Supprime une rangée de l'écran d'accueil. */
     fun deleteChannel(ctx: Context, slot: String) {
+        if (!supported) return
         val pr = prefs(ctx)
         val id = pr.getLong(slot, -1L)
         if (id > 0) try { ctx.contentResolver.delete(TvContractCompat.buildChannelUri(id), null, null) } catch (_: Exception) {}
@@ -92,6 +97,7 @@ object HomeScreen {
 
     /** Demande au téléviseur d'afficher la rangée sur l'accueil (le téléviseur peut demander confirmation). */
     fun requestShow(ctx: Context, slot: String, name: String): Boolean {
+        if (!supported) return false
         val id = ensureChannel(ctx, slot, name, false) ?: return false
         return try { TvContractCompat.requestChannelBrowsable(ctx, id); true } catch (_: Exception) { false }
     }
@@ -142,6 +148,11 @@ object HomeScreen {
      * l'accueil garde ces éléments en mémoire après la désinstallation.
      */
     fun removeAll(ctx: Context): Int {
+        if (!supported) {
+            prefs(ctx).edit().clear().putBoolean("allRemoved", true).putBoolean("tif", false).apply()
+            Shortcuts.removeAll(ctx)
+            return 0
+        }
         val cr = ctx.contentResolver
         var n = 0
         try { n += cr.delete(TvContractCompat.PreviewPrograms.CONTENT_URI, null, null) } catch (_: Exception) {}
@@ -160,7 +171,7 @@ object HomeScreen {
 
     /** Met à jour toutes les rangées configurées (Réglages > Écran d'accueil du TV). */
     fun sync(ctx: Context) {
-        if (disabled(ctx)) return
+        if (!supported || disabled(ctx)) return
         val cr = ctx.contentResolver
         try { Posters.cleanup(ctx) } catch (_: Exception) {}
         HomeRows.rows(ctx).forEachIndexed { n, row ->
@@ -178,6 +189,7 @@ object HomeScreen {
 
     /** Ajoute la chaîne (ou le film / l'épisode avec sa progression) à « Continuer à regarder ». */
     fun addWatchNext(ctx: Context, ch: Channel, pos: Long = 0L, dur: Long = 0L) {
+        if (!supported) return
         if (ch.isVod && dur <= 0L) return
         if (disabled(ctx)) return
         try {
@@ -209,6 +221,7 @@ object HomeScreen {
     }
 
     fun removeWatchNext(ctx: Context, key: String) {
+        if (!supported) return
         try {
             val cr = ctx.contentResolver
             cr.query(

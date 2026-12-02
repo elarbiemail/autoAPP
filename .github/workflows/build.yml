@@ -23,6 +23,12 @@ jobs:
           gradle-version: '8.7'
       - name: Compilation
         run: gradle assembleRelease --stacktrace --no-daemon
+      - name: Compatibilité Android 7 (appels NewApi)
+        continue-on-error: true
+        run: |
+          gradle lintRelease --no-daemon -q || true
+          echo "===== NewApi ====="
+          grep -E "NewApi|Error|Warning" app/build/reports/newapi.txt | head -150 || echo "aucun rapport"
       - name: Renommer l'APK
         run: cp app/build/outputs/apk/release/app-release.apk OmniIPTV.apk
       - uses: actions/upload-artifact@v4

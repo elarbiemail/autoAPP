@@ -66,12 +66,15 @@ object Reminders {
     fun notify(ctx: Context, key: String, name: String, title: String) {
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(NotificationChannel("reminders", "Rappels de programmes", NotificationManager.IMPORTANCE_HIGH))
+            if (android.os.Build.VERSION.SDK_INT >= 26)
+                nm.createNotificationChannel(NotificationChannel("reminders", "Rappels de programmes", NotificationManager.IMPORTANCE_HIGH))
         }
         val open = Intent(Intent.ACTION_VIEW, Uri.parse("omniiptv://play?key=" + Uri.encode(key)))
             .setClass(ctx, PlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val pi = PendingIntent.getActivity(ctx, key.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val n = android.app.Notification.Builder(ctx, "reminders")
+        @Suppress("DEPRECATION")
+        val n = (if (android.os.Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(ctx, "reminders")
+            else android.app.Notification.Builder(ctx).setPriority(android.app.Notification.PRIORITY_HIGH))
             .setSmallIcon(R.drawable.ic_tv)
             .setContentTitle("$title commence")
             .setContentText("Sur $name — appuyez pour regarder")

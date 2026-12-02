@@ -295,7 +295,7 @@ class SettingsActivity : FragmentActivity() {
                 com.elarbi.omniiptv.home.HomeScreen.setEnabled(this, true); syncHome()
             }
         }
-        link("🧹 Tout retirer du téléviseur (avant désinstallation)",
+        link("♻ Tout retirer du téléviseur (avant désinstallation)",
             "Rangées de l'accueil, « Continuer à regarder », onglet Direct et raccourcis d'Omni IPTV") { removeAllFromTv() }
     }
 
@@ -445,7 +445,7 @@ class SettingsActivity : FragmentActivity() {
             }
         }
         link("Raccourcis de la télécommande et mode d'emploi") { main(MainFragment.A_ABOUT) }
-        link("🧹 Avant de désinstaller : tout retirer du téléviseur", "Rangées de l'accueil, onglet Direct, raccourcis") { removeAllFromTv() }
+        link("♻ Avant de désinstaller : tout retirer du téléviseur", "Rangées de l'accueil, onglet Direct, raccourcis") { removeAllFromTv() }
         val journal = com.elarbi.omniiptv.data.CrashLog.journal()
         link("Journal des erreurs", if (journal.isBlank()) "Aucune erreur enregistrée" else "${journal.lines().count { it.startsWith("===") }} erreur(s) enregistrée(s) — à photographier pour la correction") {
             val tv = TextView(this).apply {
