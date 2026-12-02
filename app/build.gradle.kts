@@ -24,6 +24,9 @@ android {
             storePassword = "omniiptv2026"
             keyAlias = "omni"
             keyPassword = "omniiptv2026"
+            // Les deux signatures : certains installateurs de téléviseurs Android 7 ne lisent que la v1.
+            enableV1Signing = true
+            enableV2Signing = true
         }
     }
     buildTypes {

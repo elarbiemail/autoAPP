@@ -42,7 +42,12 @@ object LauncherUi {
     private fun watch(a: Activity, since: Long, done: () -> Unit) {
         Handler(Looper.getMainLooper()).postDelayed({
             when {
-                a.isFinishing || Launcher.isDefault(a) -> done()
+                a.isFinishing -> done()
+                Launcher.isDefault(a) -> {
+                    done()
+                    // L'accueil ouvert comme application devient inutile : une seule interface en mémoire.
+                    if (a is TvHomeActivity && a !is HomeLauncherActivity) a.finish()
+                }
                 a.hasWindowFocus() -> { done(); askSettings(a) }
                 System.currentTimeMillis() - since < 180_000L -> watch(a, since, done)
                 else -> done()
