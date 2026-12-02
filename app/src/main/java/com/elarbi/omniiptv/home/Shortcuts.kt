@@ -31,6 +31,7 @@ object Shortcuts {
         return if (bmp != null) Icon.createWithBitmap(bmp) else Icon.createWithResource(ctx, R.mipmap.ic_launcher)
     }
 
+    @androidx.annotation.RequiresApi(25)
     private fun info(ctx: Context, id: String, ch: Channel, short: String, long: String, rank: Int): ShortcutInfo {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse("omniiptv://play?key=" + Uri.encode(ch.key)))
             .setClass(ctx, PlayerActivity::class.java)

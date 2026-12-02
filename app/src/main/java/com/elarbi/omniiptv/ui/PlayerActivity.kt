@@ -879,7 +879,7 @@ class PlayerActivity : FragmentActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         // Sur téléphone/tablette : passage automatique en image dans l'image en quittant pendant la lecture.
-        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) &&
+        if (!AppActions.isTv(this) &&
             packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) && player.isPlaying
         ) enterPip()
     }

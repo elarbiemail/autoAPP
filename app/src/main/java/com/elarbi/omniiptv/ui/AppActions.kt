@@ -18,7 +18,41 @@ import kotlinx.coroutines.withContext
 
 /** Actions communes aux interfaces TV et téléphone (appelées depuis les Réglages). */
 object AppActions {
-    fun isTv(a: android.content.Context) = a.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+    /**
+     * Téléviseur ? Android TV / Google TV (mode TV, Leanback), mais aussi les téléviseurs Android sans Google
+     * (AOSP : Denvel et autres marques), qui n'annoncent souvent ni le mode TV ni Leanback.
+     */
+    fun isTv(a: android.content.Context): Boolean {
+        val pm = a.packageManager
+        val ui = (a.getSystemService(android.content.Context.UI_MODE_SERVICE) as? android.app.UiModeManager)?.currentModeType
+        if (ui == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) return true
+        if (pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) || pm.hasSystemFeature(PackageManager.FEATURE_TELEVISION) ||
+            pm.hasSystemFeature(PackageManager.FEATURE_LIVE_TV)) return true
+        val phone = pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
+        if (phone) return false
+        // Pas de téléphonie et : pas d'écran tactile, ou un nom d'appareil de téléviseur, ou des entrées TV (HDMI…).
+        if (!pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)) return true
+        val names = listOf(android.os.Build.MODEL, android.os.Build.PRODUCT, android.os.Build.DEVICE, android.os.Build.BRAND).joinToString(" ").lowercase()
+        if (Regex("(^|[^a-z])(tv|smart_tv|smarttv|atv|mstar|mtk_tv|realtek|amlogic|box)([^a-z]|$)").containsMatchIn(names)) return true
+        val inputs = try {
+            (a.getSystemService(android.content.Context.TV_INPUT_SERVICE) as? android.media.tv.TvInputManager)?.tvInputList?.isNotEmpty() == true
+        } catch (e: Throwable) { false }
+        return inputs
+    }
+
+    /**
+     * Accueil TV d'Omni. Si Omni IPTV est l'écran d'accueil du téléviseur, on revient à celui-ci
+     * (une seule interface en mémoire) ; sinon l'accueil s'ouvre comme application.
+     */
+    fun openTvHome(a: android.content.Context, section: String? = null, data: android.net.Uri? = null) {
+        if (com.elarbi.omniiptv.data.Launcher.isEnabled(a) && com.elarbi.omniiptv.data.Launcher.isDefault(a) &&
+            com.elarbi.omniiptv.data.Launcher.openOwnHome(a, section)) return
+        a.startActivity(
+            Intent(a, TvHomeActivity::class.java).setData(data).putExtra("section", section)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .apply { if (a !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+        )
+    }
 
     /** Interface téléphone : réglage « Interface », ou détection automatique (pas de mode TV). */
     fun usePhoneUi(a: android.content.Context): Boolean = when (Prefs.uiMode) {

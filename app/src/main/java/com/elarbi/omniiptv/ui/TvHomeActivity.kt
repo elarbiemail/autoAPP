@@ -39,6 +39,7 @@ import com.elarbi.omniiptv.R
 import com.elarbi.omniiptv.data.Edits
 import com.elarbi.omniiptv.data.EpgNorm
 import com.elarbi.omniiptv.data.FavLists
+import com.elarbi.omniiptv.data.Launcher
 import com.elarbi.omniiptv.data.Library
 import com.elarbi.omniiptv.data.Prefs
 import com.elarbi.omniiptv.data.Repo
@@ -64,7 +65,9 @@ import java.util.Locale
  * Direct en trois colonnes (catégories, chaînes, aperçu + guide), Films et Séries en affiches,
  * listes de favoris multiples, gestionnaire de listes et gestion des sources.
  */
-class TvHomeActivity : FragmentActivity() {
+open class TvHomeActivity : FragmentActivity() {
+    /** Vrai pour l'écran d'accueil du téléviseur (HomeLauncherActivity). */
+    protected open val isHome: Boolean get() = false
 
     private enum class Sec(val icon: String, val label: String, val opens: Boolean = false) {
         SEARCH("🔍", "Rechercher", true),
@@ -74,6 +77,7 @@ class TvHomeActivity : FragmentActivity() {
         MOVIES("🎬", "Films"),
         SERIES("🎞", "Séries"),
         FAV("★", "Mes listes"),
+        APPS("📱", "Applications"),
         LISTS("🗂", "Gestion des listes"),
         SOURCES("🔌", "Sources"),
         SETTINGS("⚙", "Réglages", true)
@@ -147,18 +151,18 @@ class TvHomeActivity : FragmentActivity() {
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(ThemeManager.accent)
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(14))
+            setPadding(0, 0, 0, dp(10))
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         for (s in Sec.values()) {
             val item = TextView(this).apply {
-                textSize = 17f
+                textSize = 16f
                 setTextColor(Color.WHITE)
                 isSingleLine = true
                 isFocusable = true
                 isFocusableInTouchMode = false
                 background = ContextCompat.getDrawable(this@TvHomeActivity, R.drawable.bg_rail)
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(14), dp(9), dp(14), dp(9))
+                setPadding(dp(14), dp(7), dp(14), dp(7))
                 setOnClickListener { select(s, true) }
                 setOnFocusChangeListener { _, f ->
                     if (f && !s.opens && s != sec) {
@@ -170,7 +174,7 @@ class TvHomeActivity : FragmentActivity() {
             }
             railItems[s] = item
             rail.addView(item, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(3)
+                topMargin = dp(2)
             })
         }
         root.addView(rail, LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.MATCH_PARENT))
@@ -215,6 +219,240 @@ class TvHomeActivity : FragmentActivity() {
             safeMode -> handler.post { safeModeDialog() }
         }
         if (!safeMode && crash == null && savedInstanceState == null) startup()
+        builtTheme = themeSig()
+        if (savedInstanceState == null && !safeMode && crash == null) handler.postDelayed({ launcherHints() }, 1500)
+    }
+
+    // ======================================================================
+    // Écran d'accueil du téléviseur (lanceur)
+    // ======================================================================
+    private var builtTheme = ""
+    private fun themeSig() = "${ThemeManager.background}|${ThemeManager.brand}|${ThemeManager.accent}"
+    /** Listes libérées pendant que l'écran était caché (mémoire du téléviseur) : à reconstruire au retour. */
+    private var cacheDropped = false
+    private var appsCache: List<Launcher.App>? = null
+    private var appsSig = 0
+    private var appsHiddenView = false
+    private val iconCache = HashMap<String, android.graphics.drawable.Drawable?>()
+    /** Vignette dont on a ouvert le menu : (rangée, position), à retrouver après l'action. */
+    private var keepTile: Pair<String, Int>? = null
+    private var restoring: Pair<String, Int>? = null
+
+    private fun launcherHints() {
+        if (isFinishing) return
+        if (Launcher.takeAutoDisabled()) {
+            AlertDialog.Builder(this).setTitle("Écran d'accueil d'origine rétabli")
+                .setMessage("Omni IPTV s'est arrêtée plusieurs fois de suite alors qu'elle servait d'écran d'accueil : par sécurité, " +
+                    "le lanceur d'origine a repris la main.\n\nVous pouvez la remettre dans Réglages > Lanceur du téléviseur.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        if (!isHome && !Launcher.asked && Launcher.suggested(this)) {
+            Launcher.asked = true
+            AlertDialog.Builder(this).setTitle("Utiliser Omni IPTV comme écran d'accueil ?")
+                .setMessage("Ce téléviseur n'a pas l'écran d'accueil de Google TV. Omni IPTV peut le remplacer : chaînes, films, " +
+                    "applications et entrées HDMI / AV au même endroit, et la touche Accueil (maison) de la télécommande y revient.\n\n" +
+                    "Vous pourrez revenir à l'écran d'origine à tout moment (Réglages > Lanceur du téléviseur).")
+                .setPositiveButton("Oui, utiliser Omni") { _, _ -> LauncherUi.makeHome(this) }
+                .setNegativeButton("Plus tard", null).show()
+        }
+    }
+
+    private fun appsList(): List<Launcher.App> {
+        val sig = Launcher.signature(this)
+        if (appsCache == null || sig != appsSig) { appsCache = Launcher.apps(this); appsSig = sig; iconCache.clear() }
+        return appsCache ?: emptyList()
+    }
+
+    private fun appIcon(a: Launcher.App) = iconCache.getOrPut(a.pkg) { Launcher.icon(this, a) }
+
+    private fun appIconOf(pkg: String): android.graphics.drawable.Drawable? {
+        if (pkg.isEmpty()) return null
+        return try { packageManager.getApplicationIcon(pkg) } catch (e: Exception) { null }
+    }
+
+    /** Vignette générique (application, entrée, réglage). */
+    private class LTile(
+        val label: String, val sub: String, val badge: String = "", val wide: Boolean = false,
+        val res: Int = R.drawable.ic_tv, val icon: (() -> android.graphics.drawable.Drawable?)? = null,
+        val onLong: (() -> Unit)? = null, val onClick: () -> Unit
+    )
+
+    private inner class LTileAdapter(val items: List<LTile>, val row: String) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+            val v = LayoutInflater.from(parent.context).inflate(R.layout.item_tile, parent, false)
+            v.layoutParams.width = dp(180)
+            v.background = ContextCompat.getDrawable(this@TvHomeActivity, R.drawable.bg_card)
+            v.isFocusable = true
+            v.findViewById<View>(R.id.tile_progress).visibility = View.GONE
+            return object : RecyclerView.ViewHolder(v) {}
+        }
+
+        override fun getItemCount() = items.size
+
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            val t = items[position]
+            val v = holder.itemView
+            v.findViewById<TextView>(R.id.tile_name).text = t.label
+            v.findViewById<TextView>(R.id.tile_sub).text = t.sub
+            v.findViewById<TextView>(R.id.tile_badge).apply { text = t.badge; visibility = if (t.badge.isEmpty()) View.GONE else View.VISIBLE }
+            val img = v.findViewById<ImageView>(R.id.tile_img)
+            Glide.with(this@TvHomeActivity).clear(img)
+            val p = if (t.wide) 0 else dp(16)
+            img.setPadding(p, p / 2, p, p / 2)
+            val d = try { t.icon?.invoke() } catch (e: Throwable) { null }
+            if (d != null) img.setImageDrawable(d) else img.setImageResource(t.res)
+            v.setOnClickListener { t.onClick() }
+            v.setOnLongClickListener { keepTile = row to position; t.onLong?.invoke(); t.onLong != null }
+            v.setOnFocusChangeListener { x, f -> x.animate().scaleX(if (f) 1.07f else 1f).scaleY(if (f) 1.07f else 1f).setDuration(120).start() }
+        }
+    }
+
+    private fun appTile(a: Launcher.App, row: String) = LTile(
+        a.label, if (a.pkg == Launcher.tvApp) "Application TV" else "",
+        badge = if (Launcher.isFavorite(a.pkg)) "★" else "", wide = a.leanback,
+        icon = { appIcon(a) }, onLong = { appMenu(a) }
+    ) { if (!Launcher.launch(this, a)) Ui.toast(this, "Impossible d'ouvrir ${a.label}.") }
+
+    private fun appMenu(a: Launcher.App) {
+        val fav = Launcher.isFavorite(a.pkg)
+        val hidden = a.pkg in Launcher.hidden
+        val opts = ArrayList<Pair<String, () -> Unit>>()
+        opts += "▶ Ouvrir" to { Launcher.launch(this, a); Unit }
+        opts += (if (fav) "☆ Retirer des favoris de l'Accueil" else "★ Ajouter aux favoris de l'Accueil") to { Launcher.toggleFavorite(a.pkg); reshowKeep() }
+        if (fav) {
+            opts += "◀ Déplacer vers la gauche" to { Launcher.moveFavorite(a.pkg, -1); moveKeep(-1) }
+            opts += "▶ Déplacer vers la droite" to { Launcher.moveFavorite(a.pkg, 1); moveKeep(1) }
+        }
+        opts += (if (hidden) "👁 Afficher dans la liste" else "🚫 Masquer de la liste") to { Launcher.toggleHidden(a.pkg); reshowKeep() }
+        opts += "📺 Utiliser comme application TV (HDMI, AV, antenne)" to { Launcher.tvApp = a.pkg; Ui.toast(this, "${a.label} : application TV"); reshowKeep() }
+        opts += "ℹ Informations sur l'application" to { Launcher.openAppDetails(this, a.pkg); Unit }
+        opts += "🗑 Désinstaller" to { Launcher.uninstall(this, a.pkg); Unit }
+        AlertDialog.Builder(this).setTitle(a.label)
+            .setItems(opts.map { it.first }.toTypedArray()) { _, w -> opts[w].second() }
+            .show()
+    }
+
+    private fun moveKeep(d: Int) { keepTile = keepTile?.let { it.first to (it.second + d).coerceAtLeast(0) }; reshowKeep() }
+
+    /** Réaffiche la section en gardant la vignette sélectionnée. */
+    private fun reshowKeep() {
+        appsCache = null
+        restoring = keepTile
+        try { show(sec) } finally { restoring = null; keepTile = null }
+    }
+
+    /** Place la sélection sur la vignette mémorisée (après une action). */
+    private fun restoreTile(row: String, v: RecyclerView) {
+        val k = restoring ?: return
+        if (k.first != row) return
+        val pos = k.second.coerceAtMost((v.adapter?.itemCount ?: 1) - 1).coerceAtLeast(0)
+        when (v) {
+            is androidx.leanback.widget.BaseGridView -> v.selectedPosition = pos
+            else -> v.scrollToPosition(pos)
+        }
+        handler.post { v.requestFocus() }
+    }
+
+    /** Rangées de l'accueil : applications et téléviseur. */
+    private fun launcherRows(box: LinearLayout) {
+        val apps = appsList()
+        val hidden = Launcher.hidden
+        val favs = Launcher.favorites.mapNotNull { p -> apps.firstOrNull { it.pkg == p } }
+        val shown = if (favs.isNotEmpty()) favs else apps.filter { it.pkg !in hidden }.take(12)
+        val tiles = shown.map { appTile(it, "apps") } +
+            LTile("Toutes les applications", "${apps.count { it.pkg !in hidden }} applications", res = R.drawable.ic_apps) {
+                show(Sec.APPS); focusContent()
+            }
+        tileRow(box, if (favs.isNotEmpty()) "★ Applications favorites" else "📱 Applications", tiles, "apps")
+        tileRow(box, "📺 Téléviseur", tvTiles(), "tv")
+    }
+
+    private fun tvTiles(): List<LTile> {
+        val out = ArrayList<LTile>()
+        for (i in TunerSource.inputs(this)) {
+            out += LTile(i.label, i.kind, res = R.drawable.ic_input, onLong = {
+                AlertDialog.Builder(this).setTitle(i.label)
+                    .setItems(arrayOf("▶ Afficher dans Omni IPTV", "📺 Ouvrir avec l'application TV")) { _, w ->
+                        if (w == 0) LauncherUi.openInput(this, i) { ch -> play(ch, listOf(ch)) } else LauncherUi.openTv(this)
+                    }.show()
+            }) { LauncherUi.openInput(this, i) { ch -> play(ch, listOf(ch)) } }
+        }
+        val tvPkg = Launcher.tvApp
+        val tvLabel = if (tvPkg.isNotEmpty()) Launcher.label(this, tvPkg) else "Application TV"
+        out += LTile(tvLabel, "HDMI, AV, antenne", res = R.drawable.ic_tv,
+            icon = { appIconOf(tvPkg) },
+            onLong = { LauncherUi.chooseTvApp(this) { reshowKeep() } }) { LauncherUi.openTv(this) }
+        for (h in Launcher.otherHomes(this)) {
+            out += LTile(h.label, "Écran d'accueil d'origine", res = R.drawable.ic_home,
+                icon = { appIconOf(h.pkg) }) {
+                if (!Launcher.launchHome(this, h)) Ui.toast(this, "Impossible d'ouvrir ${h.label}.")
+            }
+        }
+        out += LTile("Paramètres", "Réglages du téléviseur", res = R.drawable.ic_settings) {
+            if (!Launcher.openSystemSettings(this)) Ui.toast(this, "Paramètres introuvables.")
+        }
+        out += LTile("Wi-Fi", "Réseau sans fil", res = R.drawable.ic_wifi) {
+            if (!Launcher.openSystemSettings(this, android.provider.Settings.ACTION_WIFI_SETTINGS)) Ui.toast(this, "Réglage Wi-Fi introuvable.")
+        }
+        return out
+    }
+
+    private fun tileRow(box: LinearLayout, title: String, tiles: List<LTile>, key: String) {
+        if (tiles.isEmpty()) return
+        box.addView(TextView(this).apply {
+            text = title
+            textSize = 18f; setTextColor(Color.WHITE); setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(4), dp(10), 0, dp(6))
+        })
+        val rv = androidx.leanback.widget.HorizontalGridView(this)
+        rv.adapter = LTileAdapter(tiles, key)
+        rv.setItemSpacing(dp(12))
+        rv.clipToPadding = false
+        rv.setPadding(dp(4), dp(6), dp(4), dp(6))
+        box.addView(rv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(196)))
+        restoreTile(key, rv)
+    }
+
+    /** Section Applications : toutes les applications du téléviseur. */
+    private fun buildApps(): View {
+        val apps = appsList()
+        val hidden = Launcher.hidden
+        chip("Toutes  ${apps.count { it.pkg !in hidden }}", !appsHiddenView) { appsHiddenView = false; reshow() }
+        if (hidden.isNotEmpty() || appsHiddenView) chip("Masquées  ${hidden.size}", appsHiddenView) { appsHiddenView = true; reshow() }
+        chip("⚙ Paramètres du téléviseur", false) { Launcher.openSystemSettings(this) }
+        chip("📺 Entrées TV", false) { LauncherUi.inputs(this) { ch -> play(ch, listOf(ch)) } }
+        if (!(Launcher.isEnabled(this) && Launcher.isDefault(this))) chip("🏠 Utiliser comme écran d'accueil", false) { LauncherUi.makeHome(this) { reshow() } }
+        status.text = "OK : ouvrir  •  OK maintenu : favori, déplacer, masquer, désinstaller"
+        val favs = Launcher.favorites
+        val list = apps.filter { (it.pkg in hidden) == appsHiddenView }
+            .sortedBy { a -> favs.indexOf(a.pkg).let { if (it < 0) Int.MAX_VALUE else it } }
+        if (list.isEmpty()) return text(17f, HINT, false).apply {
+            text = if (appsHiddenView) "Aucune application masquée." else "Aucune application trouvée."
+            setPadding(dp(8), dp(24), dp(8), 0)
+        }
+        val grid = androidx.leanback.widget.VerticalGridView(this)
+        val cols = ((resources.configuration.screenWidthDp - 76 - 50) / 192).coerceIn(3, 7)
+        grid.setNumColumns(cols)
+        grid.setColumnWidth(dp(180))
+        grid.setItemSpacing(dp(12))
+        grid.clipToPadding = false
+        grid.setPadding(dp(4), dp(8), dp(4), dp(8))
+        grid.adapter = LTileAdapter(list.map { appTile(it, "grid") }, "grid")
+        restoreTile("grid", grid)
+        return grid
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Écran caché (une autre application est ouverte) et mémoire du téléviseur réclamée : on rend les listes.
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND && !hasWindowFocus()) {
+            stopPreview()
+            viewCache.clear(); fullCache.clear(); viewOrigin.clear()
+            iconCache.clear(); appsCache = null
+            content.removeAllViews()
+            cacheDropped = true
+        }
     }
 
     /** Cause du dernier plantage : à photographier pour la correction. */
@@ -265,8 +503,14 @@ class TvHomeActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent.getStringExtra("section")?.let { n ->
-            Sec.values().firstOrNull { it.name.equals(n, true) }?.let { s -> show(s); focusContent() }
+        val target = intent.getStringExtra("section")?.let { n -> Sec.values().firstOrNull { it.name.equals(n, true) } }
+        when {
+            target != null -> { show(target); focusContent() }
+            // Touche Accueil (maison) alors qu'Omni est l'écran d'accueil : retour à l'Accueil.
+            intent.hasCategory(Intent.CATEGORY_HOME) -> {
+                if (sec != Sec.HOME || cacheDropped) { cacheDropped = false; show(Sec.HOME) }
+                focusContent()
+            }
         }
     }
 
@@ -355,6 +599,7 @@ class TvHomeActivity : FragmentActivity() {
                 Sec.FAV -> buildFav()
                 Sec.LISTS -> buildManager()
                 Sec.SOURCES -> buildSources()
+                Sec.APPS -> buildApps()
                 else -> View(this)
             }
         } catch (e: Throwable) {
@@ -432,6 +677,14 @@ class TvHomeActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (builtTheme.isNotEmpty() && themeSig() != builtTheme) { recreate(); return }
+        val appsShown = sec == Sec.APPS || (sec == Sec.HOME && Launcher.showOnHome(this))
+        if (cacheDropped || (appsShown && appsCache != null && Launcher.signature(this) != appsSig)) {
+            cacheDropped = false
+            appsCache = null
+            show(sec)
+            return
+        }
         if (builtVersion != Repo.version) {
             builtVersion = Repo.version
             // Seules les listes remplacées (actualisation, mémoire libérée) sont recalculées.
@@ -462,6 +715,8 @@ class TvHomeActivity : FragmentActivity() {
         val f = currentFocus
         if (f != null && f.parent !== rail) { railItems[sec]?.requestFocus(); return }
         if (sec != Sec.HOME) { show(Sec.HOME); railItems[Sec.HOME]?.requestFocus(); return }
+        // Écran d'accueil du téléviseur : Retour ne quitte pas (il n'y a rien derrière).
+        if (isHome) { railItems[Sec.HOME]?.requestFocus(); return }
         val now = System.currentTimeMillis()
         if (now - lastBack < 2000) { @Suppress("DEPRECATION") super.onBackPressed(); return }
         lastBack = now
@@ -474,6 +729,8 @@ class TvHomeActivity : FragmentActivity() {
         }
         if (keyCode == KeyEvent.KEYCODE_SEARCH) { startActivity(Intent(this, SearchActivity::class.java)); return true }
         if (keyCode == KeyEvent.KEYCODE_GUIDE) { startActivity(Intent(this, GuideActivity::class.java)); return true }
+        // Touche « Source » / « Input » de la télécommande : entrées HDMI / AV, application TV.
+        if (keyCode == KeyEvent.KEYCODE_TV_INPUT) { LauncherUi.inputs(this) { ch -> play(ch, listOf(ch)) }; return true }
         // Saisie d'un numéro de chaîne dans Direct
         if (sec == Sec.LIVE && keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 && currentFocus !is EditText) {
             digits = (digits + (keyCode - KeyEvent.KEYCODE_0)).takeLast(5)
@@ -591,6 +848,7 @@ class TvHomeActivity : FragmentActivity() {
         chip("▦ Multi-écran", false) { startActivity(Intent(this, MultiViewActivity::class.java)) }
         chip("＋ Ajouter une source", false) { addSourceDialog() }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        if (Launcher.showOnHome(this)) launcherRows(box)
         if (Repo.sources.isEmpty()) {
             box.addView(welcome())
             return ScrollView(this).apply { addView(box) }

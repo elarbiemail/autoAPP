@@ -45,8 +45,7 @@ class MainActivity : FragmentActivity() {
         }
         // Téléviseur : nouvelle interface (barre latérale, onglets de sources, listes).
         if (intent?.getIntExtra("action", 0) == 0) {
-            startActivity(Intent(this, TvHomeActivity::class.java).setData(intent?.data)
-                .putExtra("section", intent?.getStringExtra("section")))
+            AppActions.openTvHome(this, intent?.getStringExtra("section"), intent?.data)
             finish()
             return
         }

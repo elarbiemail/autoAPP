@@ -30,6 +30,7 @@ object CrashLog {
                 pending.writeText(text)
                 append(text)
             } catch (_: Throwable) {}
+            Launcher.crashGuard(ctx)
             previous?.uncaughtException(t, e)
         }
     }

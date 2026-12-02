@@ -21,6 +21,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import com.elarbi.omniiptv.data.Backup
 import com.elarbi.omniiptv.data.Edits
+import com.elarbi.omniiptv.data.Launcher
 import com.elarbi.omniiptv.data.Prefs
 import com.elarbi.omniiptv.data.Reminders
 import com.elarbi.omniiptv.data.Repo
@@ -44,7 +45,7 @@ class SettingsActivity : FragmentActivity() {
 
     private val categories = listOf(
         "🔌  Sources", "🗂  Listes et guide TV", "▶  Lecture et décodage", "🖥  Affichage et démarrage",
-        "🏠  Écran d'accueil du TV", "🎨  Thème", "🔒  Contrôle parental", "⏰  Rappels", "💾  Sauvegarde et aide"
+        "🏠  Écran d'accueil du TV", "🚀  Lanceur du téléviseur", "🎨  Thème", "🔒  Contrôle parental", "⏰  Rappels", "💾  Sauvegarde et aide"
     )
 
     private val startViews = listOf(
@@ -166,10 +167,7 @@ class SettingsActivity : FragmentActivity() {
 
     private fun go(cls: Class<*>) = startActivity(android.content.Intent(this, cls))
 
-    private fun hub(section: String) = startActivity(
-        android.content.Intent(this, TvHomeActivity::class.java).putExtra("section", section)
-            .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
-    )
+    private fun hub(section: String) = AppActions.openTvHome(this, section)
 
     private fun add(t: SourceType) = startActivity(android.content.Intent(this, AddSourceActivity::class.java).putExtra("type", t.name))
 
@@ -190,11 +188,60 @@ class SettingsActivity : FragmentActivity() {
             2 -> playback()
             3 -> display()
             4 -> homeScreen()
-            5 -> theme()
-            6 -> parental()
-            7 -> reminders()
+            5 -> launcher()
+            6 -> theme()
+            7 -> parental()
+            8 -> reminders()
             else -> backupHelp()
         }
+    }
+
+    /** Omni IPTV comme écran d'accueil du téléviseur (téléviseurs Android sans Google TV). */
+    private fun launcher() {
+        val on = Launcher.isEnabled(this)
+        val def = Launcher.defaultHome(this)
+        val isDefault = def == packageName
+        note(when {
+            on && isDefault -> "Omni IPTV est l'écran d'accueil de ce téléviseur : la touche Accueil (maison) de la télécommande y revient, " +
+                "avec vos chaînes, vos applications et les entrées du téléviseur."
+            on -> "Omni IPTV est proposée comme écran d'accueil, mais l'écran d'accueil actuel est « ${Launcher.label(this, def)} »."
+            else -> "Omni IPTV peut remplacer l'écran d'accueil du téléviseur (utile sur les téléviseurs Android sans Google TV) : " +
+                "chaînes, films, applications et entrées HDMI / AV au même endroit."
+        })
+        if (!(on && isDefault)) link("🏠 Utiliser Omni IPTV comme écran d'accueil", "Le téléviseur demande lequel utiliser : choisissez Omni IPTV puis « Toujours »") {
+            LauncherUi.makeHome(this) { if (!isFinishing) render() }
+        }
+        if (on && !isDefault) link("Ouvrir le réglage « Application d'accueil »", "Si le téléviseur ne pose pas la question") {
+            if (!Launcher.openHomeSettings(this)) {
+                if (def != null && def != "android") Launcher.openAppDetails(this, def) else Launcher.openSystemSettings(this)
+                Ui.toast(this, "Touchez « Effacer les valeurs par défaut », puis la touche Accueil.")
+            }
+        }
+        if (on) link("↩ Revenir à l'écran d'accueil d'origine", "La touche Accueil ouvrira de nouveau le lanceur du téléviseur") { LauncherUi.leaveHome(this) }
+        toggle("Applications et téléviseur sur l'Accueil d'Omni", Launcher.showOnHome(this), "Rangées « Applications » et « Téléviseur »") {
+            Launcher.setShowOnHome(it)
+        }
+        link("Application TV (HDMI, AV, antenne)", if (Launcher.tvApp.isEmpty()) "Automatique" else Launcher.label(this, Launcher.tvApp)) {
+            LauncherUi.chooseTvApp(this) { render() }
+        }
+        link("Entrées du téléviseur", "HDMI, AV, antenne, écran d'accueil d'origine") {
+            LauncherUi.inputs(this) { ch ->
+                Repo.playContext = listOf(ch)
+                startActivity(android.content.Intent(this, PlayerActivity::class.java).putExtra("key", ch.key))
+            }
+        }
+        val hidden = Launcher.hidden
+        if (hidden.isNotEmpty()) link("Applications masquées (${hidden.size})", "Les afficher de nouveau") {
+            val list = hidden.toList()
+            val names = list.map { Launcher.label(this, it) }
+            val keep = BooleanArray(list.size) { true }
+            AlertDialog.Builder(this).setTitle("Décochez pour afficher de nouveau")
+                .setMultiChoiceItems(names.toTypedArray(), keep) { _, w, c -> keep[w] = c }
+                .setPositiveButton("OK") { _, _ -> Launcher.hidden = list.filterIndexed { i, _ -> keep[i] }.toSet(); render() }
+                .setNegativeButton("Annuler", null).show()
+        }
+        link("Paramètres Android du téléviseur", "Wi-Fi, son, image, date, applications") { Launcher.openSystemSettings(this) }
+        note("Sécurité : si Omni IPTV s'arrêtait 3 fois de suite en quelques minutes, l'écran d'accueil d'origine reprend automatiquement la main.")
     }
 
     private fun sources() {
