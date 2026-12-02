@@ -1549,6 +1549,7 @@ open class TvHomeActivity : FragmentActivity() {
         chip("📲 Recevoir du téléphone", false) { receiveFromPhone() }
         chip("↻ Tout actualiser", false) { refreshAll(onlyShown = false) }
         chip("♻ Libérer de l'espace", false) { freeSpace() }
+        chip("📶 Tester les sources", false) { startActivity(Intent(this, DiagnosticActivity::class.java).putExtra("mode", "sources")) }
         chip("Dépôts", false) { startActivity(Intent(this, ReposActivity::class.java)) }
         chip("Listes gratuites", false) { startActivity(Intent(this, FreeSearchActivity::class.java)) }
         val sources = Repo.sources
@@ -1625,7 +1626,11 @@ open class TvHomeActivity : FragmentActivity() {
                 Repo.clearList(s.id); dropCache(s.id); invalidate()
             }
         }
-        if (s.type == SourceType.STALKER) opts += "🔧 Infos du compte et diagnostic" to { diagnostic(s) }
+        if (s.type == SourceType.XTREAM || s.type == SourceType.STALKER || s.type == SourceType.M3U)
+            opts += "📶 Tester la source (compte, débit, coupures)" to {
+                startActivity(Intent(this, DiagnosticActivity::class.java).putExtra("mode", "source").putExtra("sid", s.id))
+            }
+        if (s.type == SourceType.STALKER) opts += "🔧 Infos du compte et diagnostic du portail" to { diagnostic(s) }
         opts += "🗑 Supprimer la source" to {
             confirm("Supprimer « ${s.name} » et sa liste enregistrée ?") {
                 Repo.removeSource(s.id); Prefs.hiddenSources = Prefs.hiddenSources - s.id; dropCache(s.id); invalidate()

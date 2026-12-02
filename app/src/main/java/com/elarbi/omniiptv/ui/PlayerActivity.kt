@@ -101,6 +101,34 @@ class PlayerActivity : FragmentActivity() {
     private var speedBps = 0L
     private var estimateBps = 0L
     private var droppedFrames = 0
+
+    // ---------------- Suivi des arrêts (journal des lectures, diagnostic) ----------------
+    private var sessChannel: Channel? = null
+    private var sessStart = 0L
+    private var sessStalls = 0
+    private var sessStallMs = 0L
+    private var stallSince = 0L
+    private var sessReconnects = 0
+    private var sessError = ""
+    private var everReady = false
+
+    private fun startSession(ch: Channel) {
+        endSession()
+        sessChannel = ch; sessStart = System.currentTimeMillis()
+        sessStalls = 0; sessStallMs = 0; stallSince = 0; sessReconnects = 0; sessError = ""; everReady = false
+    }
+
+    /** Enregistre la séance en cours dans le journal des lectures. */
+    private fun endSession() {
+        val ch = sessChannel ?: return
+        sessChannel = null
+        val now = System.currentTimeMillis()
+        val stallMs = sessStallMs + if (stallSince > 0) now - stallSince else 0L
+        val s = com.elarbi.omniiptv.data.PlaybackLog.Session(
+            sessStart, ch.name, ch.sourceId, now - sessStart, sessStalls, stallMs, sessReconnects, speedBps, sessError, ch.isVod
+        )
+        Thread { com.elarbi.omniiptv.data.PlaybackLog.add(s) }.start()
+    }
     private var qualityLabel = "Auto"
     private var showStats = false
     private var resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -291,6 +319,7 @@ class PlayerActivity : FragmentActivity() {
         reconnects = 0
         liveRetries = 0
         pendingReconnect = false
+        startSession(ch)
         handler.removeCallbacks(stallRun)
         if (ch.url.startsWith("stalker:")) lifecycleScope.launch(Dispatchers.IO) {
             try { Repo.stalker(ch.sourceId).watchdog() } catch (_: Throwable) {}
@@ -365,6 +394,8 @@ class PlayerActivity : FragmentActivity() {
             when (state) {
                 Player.STATE_READY -> {
                     reconnects = 0
+                    if (stallSince > 0) { sessStallMs += System.currentTimeMillis() - stallSince; stallSince = 0 }
+                    everReady = true
                     handler.removeCallbacks(stallRun)
                     list.getOrNull(index)?.let { c -> if (StreamResolver.isStalker(c)) goodAttempt[c.sourceId] = lastAttempt }
                     // Lecture stable pendant 20 s : le compteur de relances repart à zéro.
@@ -373,6 +404,8 @@ class PlayerActivity : FragmentActivity() {
                     scheduleHide()
                 }
                 Player.STATE_BUFFERING -> {
+                    // Arrêt en cours de lecture (pas le chargement initial) : compté pour le diagnostic.
+                    if (everReady && stallSince == 0L) { sessStalls++; stallSince = System.currentTimeMillis() }
                     tStatus.text = "Chargement…"
                     // Flux figé (le serveur n'envoie plus rien sans couper) : relance après 15 s (30 s pour un film).
                     handler.removeCallbacks(stallRun)
@@ -390,6 +423,7 @@ class PlayerActivity : FragmentActivity() {
 
         override fun onPlayerError(error: PlaybackException) {
             if (closing || isDestroyed) return
+            sessError = error.errorCodeName
             val ch = list.getOrNull(index) ?: return
             if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
                 player.seekToDefaultPosition()
@@ -511,6 +545,8 @@ class PlayerActivity : FragmentActivity() {
      */
     private fun reconnect(ch: Channel, reason: String) {
         if (pendingReconnect) return
+        sessReconnects++
+        if (everReady && stallSince == 0L) { sessStalls++; stallSince = System.currentTimeMillis() }
         if (!Prefs.autoReconnect) {
             showInfo(ch, "Lecture interrompue : $reason. (Reconnexion automatique désactivée dans Réglages > Lecture.)")
             handler.removeCallbacks(hideInfo)
@@ -713,6 +749,10 @@ class PlayerActivity : FragmentActivity() {
             com.elarbi.omniiptv.player.AdaptiveLoadControl.current?.let { appendLine("Mémoire tampon  : ${it.describe()}") }
             appendLine("Tampon          : ${player.totalBufferedDuration / 1000} s")
             appendLine("Images perdues  : $droppedFrames")
+            val stallNow = sessStallMs + if (stallSince > 0) System.currentTimeMillis() - stallSince else 0L
+            val mins = if (sessStart > 0) (System.currentTimeMillis() - sessStart) / 60_000L else 0L
+            appendLine("Arrêts          : $sessStalls (${stallNow / 1000} s perdues) en $mins min")
+            appendLine("Relances auto   : $sessReconnects")
             append("Qualité choisie : $qualityLabel")
         }
     }
@@ -731,6 +771,11 @@ class PlayerActivity : FragmentActivity() {
             showStats = !showStats
             statsView.visibility = if (showStats) View.VISIBLE else View.GONE
             statsView.text = statsText()
+        }
+        if (!ch.url.startsWith("tuner:") && !YouTube.isYouTube(ch.url)) items += "📶 Tester ce flux (débit, coupures)" to {
+            // La chaîne est arrêtée pendant le test (une seule connexion autorisée sur beaucoup de comptes).
+            player.stop()
+            startActivity(Intent(this, DiagnosticActivity::class.java).putExtra("mode", "stream").putExtra("key", ch.key))
         }
         items += (if (Repo.isFavorite(ch.key)) "Retirer des favoris" else "Ajouter aux favoris") to { toggleFav() }
         items += (if (Library.isWatch(ch.key)) "Retirer de « À regarder »" else "Ajouter à « À regarder »") to {
@@ -1345,6 +1390,7 @@ class PlayerActivity : FragmentActivity() {
 
     override fun onStop() {
         started = false
+        endSession()
         handler.removeCallbacks(stallRun)
         try { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(netCallback) } catch (_: Throwable) {}
         saveProgress(true)

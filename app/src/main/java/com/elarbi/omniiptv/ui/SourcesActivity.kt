@@ -69,14 +69,15 @@ class SourcesActivity : FragmentActivity() {
             .setTitle(s.name)
             .setItems(
                 arrayOf("Afficher cette source", "Actualiser chaînes et guide TV", "Modifier", "Supprimer") +
-                    if (s.type == SourceType.STALKER) arrayOf("Infos du compte et diagnostic du portail") else emptyArray()
+                    (if (s.type == SourceType.STALKER) arrayOf("Infos du compte et diagnostic du portail") else arrayOf("Tester la source (compte, débit, coupures)"))
             ) { _, which ->
                 when (which) {
                     0 -> { com.elarbi.omniiptv.data.Shown.showOnly(s.id); render() }
                     1 -> refresh(s)
                     2 -> if (s.type == SourceType.YOUTUBE) startActivity(Intent(this, YoutubeActivity::class.java))
                     else startActivity(Intent(this, AddSourceActivity::class.java).putExtra("id", s.id))
-                    4 -> diagnostic(s)
+                    4 -> if (s.type == SourceType.STALKER) diagnostic(s)
+                    else startActivity(Intent(this, DiagnosticActivity::class.java).putExtra("mode", "source").putExtra("sid", s.id))
                     3 -> AlertDialog.Builder(this).setTitle("Supprimer « ${s.name} » ?")
                         .setPositiveButton("Supprimer") { _, _ -> Repo.removeSource(s.id); render() }
                         .setNegativeButton("Annuler", null).show()

@@ -13,6 +13,7 @@
 
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Accordée seulement par la configuration automatique (débogage du téléviseur) : active la touche Accueil. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
 
@@ -87,6 +88,10 @@
         <activity android:name=".ui.EpgActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.SeriesActivity" />
         <activity android:name=".ui.BrowseActivity" />
+        <activity
+            android:name=".ui.DiagnosticActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"
+            android:exported="false" />
         <activity
             android:name=".ui.TvHomeActivity"
             android:configChanges="keyboard|keyboardHidden|navigation"

@@ -555,6 +555,12 @@ class SettingsActivity : FragmentActivity() {
     }
 
     private fun backupHelp() {
+        link("📶 Tester les sources et le débit", "Serveur, compte, connexions, débit réel d'une chaîne, coupures, Internet") {
+            startActivity(android.content.Intent(this, DiagnosticActivity::class.java).putExtra("mode", "sources"))
+        }
+        link("🧾 Journal des arrêts du streaming", "Arrêts, relances et erreurs constatés pendant vos lectures") {
+            startActivity(android.content.Intent(this, DiagnosticActivity::class.java).putExtra("mode", "log"))
+        }
         link("Exporter la configuration", "Fichier dans Téléchargements (contient vos identifiants)") {
             try {
                 val where = Backup.export(this)
