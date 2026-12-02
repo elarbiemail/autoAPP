@@ -45,8 +45,10 @@ object AppActions {
      * (une seule interface en mémoire) ; sinon l'accueil s'ouvre comme application.
      */
     fun openTvHome(a: android.content.Context, section: String? = null, data: android.net.Uri? = null) {
-        if (com.elarbi.omniiptv.data.Launcher.isEnabled(a) && com.elarbi.omniiptv.data.Launcher.isDefault(a) &&
-            com.elarbi.omniiptv.data.Launcher.openOwnHome(a, section)) return
+        val l = com.elarbi.omniiptv.data.Launcher
+        if (l.isSystemHome(a) && l.openOwnHome(a, section)) return
+        // Lanceur imposé par le fabricant : l'accueil « touche Accueil » est l'unique accueil d'Omni.
+        if (l.keyMode(a) && l.openKeyHome(a, section)) return
         a.startActivity(
             Intent(a, TvHomeActivity::class.java).setData(data).putExtra("section", section)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)

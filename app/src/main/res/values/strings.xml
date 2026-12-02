@@ -4,4 +4,7 @@
     <string name="sc_guide">Guide TV</string>
     <string name="sc_search">Rechercher</string>
     <string name="sc_last">Dernière chaîne</string>
+    <string name="home_key_name">Omni IPTV – touche Accueil</string>
+    <string name="home_key_description">Fait de Omni IPTV l\'écran d\'accueil même si le téléviseur impose son lanceur : la touche Accueil (maison) ouvre Omni IPTV, et le lanceur d\'origine est remplacé quand il apparaît. Ce service ne lit pas le contenu de l\'écran ni ce que vous tapez.</string>
+    <string name="ime_name">Clavier Omni (arabe, français, anglais)</string>
 </resources>

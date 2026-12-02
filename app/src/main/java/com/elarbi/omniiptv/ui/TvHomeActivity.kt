@@ -238,6 +238,19 @@ open class TvHomeActivity : FragmentActivity() {
     private var keepTile: Pair<String, Int>? = null
     private var restoring: Pair<String, Int>? = null
 
+    /**
+     * Écran d'accueil : les écrans ouverts depuis lui vont dans leur propre tâche (comme avec tout lanceur) ;
+     * ceux d'Omni repartent à neuf pour ne pas réafficher un lecteur resté en arrière-plan.
+     */
+    override fun startActivity(intent: Intent?, options: Bundle?) {
+        if (isHome && intent != null) {
+            val own = intent.component?.packageName == packageName || intent.`package` == packageName
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (own && !intent.hasCategory(Intent.CATEGORY_HOME)) intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        }
+        super.startActivity(intent, options)
+    }
+
     private fun launcherHints() {
         if (isFinishing) return
         if (Launcher.takeAutoDisabled()) {
@@ -245,6 +258,16 @@ open class TvHomeActivity : FragmentActivity() {
                 .setMessage("Omni IPTV s'est arrêtée plusieurs fois de suite alors qu'elle servait d'écran d'accueil : par sécurité, " +
                     "le lanceur d'origine a repris la main.\n\nVous pouvez la remettre dans Réglages > Lanceur du téléviseur.")
                 .setPositiveButton("OK", null).show()
+            return
+        }
+        // Écran d'accueil demandé mais refusé par le téléviseur (lanceur imposé) : on propose la touche Accueil.
+        if (Launcher.isEnabled(this) && !Launcher.isDefault(this) && !Launcher.keyMode(this) && !Launcher.askedKey) {
+            Launcher.askedKey = true
+            AlertDialog.Builder(this).setTitle("Le téléviseur garde son lanceur")
+                .setMessage("Ce téléviseur impose son écran d'accueil d'origine. Omni IPTV peut quand même prendre la touche Accueil " +
+                    "(maison) de la télécommande et remplacer le lanceur d'origine quand il apparaît, grâce à un petit service d'accessibilité.")
+                .setPositiveButton("Activer") { _, _ -> LauncherUi.keyModeSetup(this) }
+                .setNegativeButton("Plus tard", null).show()
             return
         }
         if (!isHome && !Launcher.asked && Launcher.suggested(this)) {
@@ -507,7 +530,7 @@ open class TvHomeActivity : FragmentActivity() {
         when {
             target != null -> { show(target); focusContent() }
             // Touche Accueil (maison) alors qu'Omni est l'écran d'accueil : retour à l'Accueil.
-            intent.hasCategory(Intent.CATEGORY_HOME) -> {
+            intent.hasCategory(Intent.CATEGORY_HOME) || intent.getBooleanExtra("homeKey", false) -> {
                 if (sec != Sec.HOME || cacheDropped) { cacheDropped = false; show(Sec.HOME) }
                 focusContent()
             }

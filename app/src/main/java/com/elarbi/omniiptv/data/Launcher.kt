@@ -134,13 +134,62 @@ object Launcher {
         set(v) = prefs.edit().putString("tvApp", v).apply()
 
     /** Applications du téléviseur sur l'Accueil d'Omni (par défaut : quand Omni est le lanceur). */
-    fun showOnHome(ctx: Context): Boolean = prefs.getBoolean("showApps", isEnabled(ctx))
+    fun showOnHome(ctx: Context): Boolean = prefs.getBoolean("showApps", isEnabled(ctx) || keyMode(ctx))
     fun setShowOnHome(on: Boolean) = prefs.edit().putBoolean("showApps", on).apply()
+
+    /** Proposition « touche Accueil » déjà faite. */
+    var askedKey: Boolean
+        get() = prefs.getBoolean("askedKey", false)
+        set(v) = prefs.edit().putBoolean("askedKey", v).apply()
 
     /** Question « utiliser comme écran d'accueil ? » déjà posée. */
     var asked: Boolean
         get() = prefs.getBoolean("asked", false)
         set(v) = prefs.edit().putBoolean("asked", v).apply()
+
+    // ---------------- Lanceur imposé par le fabricant : touche Accueil ----------------
+    private fun p(ctx: Context) = ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE)
+
+    /** Touche Accueil → Omni (service d'accessibilité), quand Android refuse de changer d'écran d'accueil. */
+    fun keyMode(ctx: Context) = p(ctx).getBoolean("keyMode", false)
+    fun setKeyMode(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("keyMode", on).apply()
+
+    /** Le lanceur d'origine est remplacé par Omni quand il apparaît (retour d'une application, allumage). */
+    fun replaceStock(ctx: Context) = p(ctx).getBoolean("replace", true)
+    fun setReplaceStock(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("replace", on).apply()
+
+    /** Omni s'ouvre à l'allumage du téléviseur. */
+    fun bootStart(ctx: Context) = p(ctx).getBoolean("boot", false)
+    fun setBootStart(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("boot", on).apply()
+
+    /** Lanceur d'origine ouvert volontairement depuis Omni : on le laisse tranquille jusqu'à la prochaine application. */
+    @Volatile var stockAllowed = false
+
+    const val KEY_SERVICE = "com.elarbi.omniiptv.home.HomeKeyService"
+    private const val KEY_HOME = "com.elarbi.omniiptv.ui.HomeKeyActivity"
+
+    /** Service « Omni IPTV – touche Accueil » activé dans Accessibilité. */
+    fun serviceEnabled(ctx: Context): Boolean = try {
+        val on = android.provider.Settings.Secure.getInt(ctx.contentResolver, android.provider.Settings.Secure.ACCESSIBILITY_ENABLED, 0) == 1
+        val list = android.provider.Settings.Secure.getString(ctx.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+        on && list.split(':').any { it.equals("${ctx.packageName}/$KEY_SERVICE", true) || it.equals("${ctx.packageName}/.home.HomeKeyService", true) }
+    } catch (e: Exception) { false }
+
+    fun openAccessibilitySettings(ctx: Context): Boolean = try {
+        ctx.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+    } catch (e: Exception) { openSystemSettings(ctx) }
+
+    /** Omni vraiment écran d'accueil d'Android (touche maison gérée par le système). */
+    fun isSystemHome(ctx: Context) = isEnabled(ctx) && isDefault(ctx)
+
+    /** Ouvre l'accueil d'Omni « touche Accueil » (sa propre tâche, comme un lanceur). */
+    fun openKeyHome(ctx: Context, section: String? = null, homeKey: Boolean = false): Boolean = try {
+        ctx.startActivity(Intent().setClassName(ctx.packageName, KEY_HOME)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            .putExtra("homeKey", homeKey)
+            .apply { if (section != null) putExtra("section", section) })
+        true
+    } catch (e: Exception) { false }
 
     // ---------------- Écran d'accueil du téléviseur ----------------
     fun isEnabled(ctx: Context): Boolean =
@@ -200,6 +249,7 @@ object Launcher {
     }
 
     fun launchHome(ctx: Context, a: App): Boolean = try {
+        stockAllowed = true
         ctx.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
             .setComponent(ComponentName(a.pkg, a.activity)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         true

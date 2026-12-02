@@ -72,6 +72,9 @@ class PlayerActivity : FragmentActivity() {
     private lateinit var rowAdapter: ChannelRowAdapter
     private lateinit var tvView: android.media.tv.TvView
     private var tunerFailed = false
+    /** Fermeture en cours : plus aucune mise à jour de l'écran (évite les plantages sur Android 7). */
+    private var closing = false
+    private var started = false
 
     private var list: List<Channel> = emptyList()
     private var index = 0
@@ -386,6 +389,7 @@ class PlayerActivity : FragmentActivity() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            if (closing || isDestroyed) return
             val ch = list.getOrNull(index) ?: return
             if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
                 player.seekToDefaultPosition()
@@ -442,16 +446,18 @@ class PlayerActivity : FragmentActivity() {
 
     /** Si le téléviseur refuse la lecture dans l'application : ouverture dans l'application TV du système. */
     private fun tunerFallback() {
-        if (tunerFailed) return
+        // Rappel tardif (écran fermé ou caché) : on n'ouvre rien à la place de l'utilisateur.
+        if (tunerFailed || closing || !started || isFinishing || isDestroyed) return
         tunerFailed = true
         val ch = list.getOrNull(index) ?: return
         val (_, uri) = TunerSource.parse(ch.url) ?: return
-        Ui.toast(this, "Le téléviseur réserve ce tuner à son application TV : ouverture de la chaîne…")
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri)))
+        Ui.toast(this, "Le téléviseur réserve cette source à son application TV : ouverture…")
+        val ok = try {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
         } catch (e: Exception) {
-            showInfo(ch, "Impossible d'ouvrir cette chaîne du téléviseur.")
+            com.elarbi.omniiptv.data.Launcher.openTv(this)
         }
+        if (ok) finish() else showInfo(ch, "Impossible d'ouvrir cette source : choisissez l'application TV dans Réglages > Lanceur du téléviseur.")
     }
 
     /** Explication lisible d'une erreur de lecture (code HTTP, serveur, format). */
@@ -605,8 +611,12 @@ class PlayerActivity : FragmentActivity() {
         }
     }
 
+    /** Glide sans risque : jamais lié à un écran déjà détruit. */
+    private fun glide() = if (closing || isDestroyed) Glide.with(applicationContext) else Glide.with(this)
+
     // ---------------- Bandeau ----------------
     private fun showInfo(ch: Channel, status: String?) {
+        if (closing || isDestroyed) return
         tTitle.text = "${index + 1}. ${ch.name}"
         val marks = (if (Repo.isFavorite(ch.key)) "★ " else "") + (if (Library.isWatch(ch.key)) "◉ À regarder  " else "")
         val clock = if (Prefs.showClock) "${Ui.hm(System.currentTimeMillis())}  •  " else ""
@@ -625,7 +635,7 @@ class PlayerActivity : FragmentActivity() {
                 progress.visibility = View.VISIBLE
             } else progress.visibility = View.GONE
         }
-        if (ch.logo.isNotBlank()) Glide.with(this).load(ch.logo).error(R.drawable.ic_tv).into(logo)
+        if (ch.logo.isNotBlank()) glide().load(ch.logo).error(R.drawable.ic_tv).into(logo)
         else logo.setImageResource(R.drawable.ic_tv)
         if (status != null) tStatus.text = status
         updateTech()
@@ -1056,7 +1066,7 @@ class PlayerActivity : FragmentActivity() {
     }
 
     private fun updatePanel(ch: Channel) {
-        if (!::mpList.isInitialized) return
+        if (!::mpList.isInitialized || closing || isDestroyed) return
         findViewById<TextView>(R.id.mp_title).text = "${index + 1}. ${ch.name}"
         val (now, next) = if (ch.isVod) null to null else Repo.nowNext(ch)
         findViewById<TextView>(R.id.mp_now).text = when {
@@ -1074,7 +1084,7 @@ class PlayerActivity : FragmentActivity() {
         findViewById<TextView>(R.id.mp_fav).text = if (Repo.isFavorite(ch.key)) "★ Favori" else "☆ Favori"
         findViewById<TextView>(R.id.mp_tech).text = tTech.text
         val logoView = findViewById<ImageView>(R.id.mp_logo)
-        if (ch.logo.isNotBlank()) Glide.with(this).load(ch.logo).error(R.drawable.ic_tv).into(logoView) else logoView.setImageResource(R.drawable.ic_tv)
+        if (ch.logo.isNotBlank()) glide().load(ch.logo).error(R.drawable.ic_tv).into(logoView) else logoView.setImageResource(R.drawable.ic_tv)
         mpList.setItemChecked(index, true)
         if (index < mpList.firstVisiblePosition || index > mpList.lastVisiblePosition) mpList.setSelection(index)
     }
@@ -1329,10 +1339,12 @@ class PlayerActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        started = true
         try { getSystemService(android.net.ConnectivityManager::class.java)?.registerDefaultNetworkCallback(netCallback) } catch (_: Throwable) {}
     }
 
     override fun onStop() {
+        started = false
         handler.removeCallbacks(stallRun)
         try { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(netCallback) } catch (_: Throwable) {}
         saveProgress(true)
@@ -1348,8 +1360,12 @@ class PlayerActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
+        closing = true
         handler.removeCallbacksAndMessages(null)
-        player.release()
+        try { tvView.setCallback(null); tvView.reset() } catch (_: Throwable) {}
+        // Sur un téléviseur lent, release() peut signaler une erreur (délai dépassé) : plus personne n'écoute.
+        try { player.removeListener(listener); player.removeAnalyticsListener(analytics) } catch (_: Throwable) {}
+        try { player.release() } catch (_: Throwable) {}
         super.onDestroy()
     }
 }

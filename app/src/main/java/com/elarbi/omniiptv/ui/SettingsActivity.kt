@@ -45,7 +45,7 @@ class SettingsActivity : FragmentActivity() {
 
     private val categories = listOf(
         "🔌  Sources", "🗂  Listes et guide TV", "▶  Lecture et décodage", "🖥  Affichage et démarrage",
-        "🏠  Écran d'accueil du TV", "🚀  Lanceur du téléviseur", "🎨  Thème", "🔒  Contrôle parental", "⏰  Rappels", "💾  Sauvegarde et aide"
+        "🏠  Écran d'accueil du TV", "🚀  Lanceur du téléviseur", "⌨  Clavier (arabe, français…)", "🎨  Thème", "🔒  Contrôle parental", "⏰  Rappels", "💾  Sauvegarde et aide"
     )
 
     private val startViews = listOf(
@@ -189,11 +189,61 @@ class SettingsActivity : FragmentActivity() {
             3 -> display()
             4 -> homeScreen()
             5 -> launcher()
-            6 -> theme()
-            7 -> parental()
-            8 -> reminders()
+            6 -> keyboard()
+            7 -> theme()
+            8 -> parental()
+            9 -> reminders()
             else -> backupHelp()
         }
+    }
+
+    /** Clavier Omni : langue de saisie (arabe, français, anglais) indépendante de la langue de l'interface. */
+    private fun keyboard() {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        val enabled = try { imm.enabledInputMethodList.any { it.packageName == packageName } } catch (e: Exception) { false }
+        val current = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD) ?: ""
+        val inUse = current.startsWith("$packageName/")
+        note(when {
+            inUse -> "Le Clavier Omni est le clavier du téléviseur. Touche 🌐 du clavier : langue de saisie suivante " +
+                "(العربية, Français, English). La langue de l'interface du téléviseur et d'Omni ne change pas."
+            enabled -> "Le Clavier Omni est activé mais pas encore choisi : utilisez « Choisir le Clavier Omni »."
+            else -> "Pour écrire en arabe (ou en français / anglais) sans changer la langue du téléviseur, activez le Clavier Omni, " +
+                "puis choisissez-le. Il fonctionne dans Omni et dans les autres applications."
+        })
+        if (!enabled) link("1. Activer le Clavier Omni", "Langue et saisie > Clavier > cocher « Clavier Omni »") {
+            try {
+                startActivity(android.content.Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS))
+            } catch (e: Exception) { Launcher.openSystemSettings(this) }
+        }
+        if (!inUse) link((if (enabled) "" else "2. ") + "Choisir le Clavier Omni", "Fenêtre Android « Changer de clavier »") {
+            try { imm.showInputMethodPicker() } catch (e: Exception) { Ui.toast(this, "Choisissez le clavier dans Langue et saisie.") }
+        }
+        val names = com.elarbi.omniiptv.ime.Layouts.NAMES
+        val active = com.elarbi.omniiptv.ime.KPrefs.langs(this)
+        link("Langues de saisie", active.joinToString(" • ") { names[it] ?: it }) {
+            val codes = names.keys.toList()
+            val checked = BooleanArray(codes.size) { codes[it] in active }
+            AlertDialog.Builder(this).setTitle("Langues de la touche 🌐")
+                .setMultiChoiceItems(codes.map { names[it] ?: it }.toTypedArray(), checked) { _, w, c -> checked[w] = c }
+                .setPositiveButton("OK") { _, _ ->
+                    val keep = codes.filterIndexed { i, _ -> checked[i] }
+                    com.elarbi.omniiptv.ime.KPrefs.setLangs(this, keep.ifEmpty { listOf("fr") })
+                    render()
+                }
+                .setNegativeButton("Annuler", null).show()
+        }
+        choice("Langue à l'ouverture du clavier", active.map { it to (names[it] ?: it) }, com.elarbi.omniiptv.ime.KPrefs.lang(this)) {
+            com.elarbi.omniiptv.ime.KPrefs.setLang(this, it)
+        }
+        toggle("Clavier latin pour adresses, e-mails et mots de passe", com.elarbi.omniiptv.ime.KPrefs.latinForUrls(this),
+            "Même si l'arabe est choisi") { com.elarbi.omniiptv.ime.KPrefs.setLatinForUrls(this, it) }
+        link("Essayer le clavier", "Zone de saisie de test") {
+            val e = android.widget.EditText(this).apply { hint = "Écrivez ici…"; setSingleLine(false); minLines = 2 }
+            AlertDialog.Builder(this).setTitle("Essai du clavier").setView(e).setPositiveButton("Fermer", null).show()
+            e.requestFocus()
+        }
+        note("Télécommande : flèches pour choisir une touche, OK pour taper (maintenir OK sur ⌫ pour effacer vite), " +
+            "Retour pour fermer le clavier. Touche ?123 : chiffres et symboles, ◀ ▶ pour déplacer le curseur.")
     }
 
     /** Omni IPTV comme écran d'accueil du téléviseur (téléviseurs Android sans Google TV). */
@@ -217,7 +267,29 @@ class SettingsActivity : FragmentActivity() {
                 Ui.toast(this, "Touchez « Effacer les valeurs par défaut », puis la touche Accueil.")
             }
         }
-        if (on) link("↩ Revenir à l'écran d'accueil d'origine", "La touche Accueil ouvrira de nouveau le lanceur du téléviseur") { LauncherUi.leaveHome(this) }
+        val key = Launcher.keyMode(this)
+        val svc = Launcher.serviceEnabled(this)
+        if (!(on && isDefault)) {
+            note("Si le téléviseur impose son lanceur (aucune question, ou Omni n'apparaît pas dans la liste) : " +
+                "Omni peut prendre la touche Accueil grâce au service d'accessibilité « Omni IPTV – touche Accueil ».")
+            toggle("Touche Accueil → Omni IPTV", key, when {
+                !key -> "Désactivé"
+                svc -> "Actif : la touche maison ouvre Omni"
+                else -> "À autoriser : voir la ligne suivante"
+            }) { v ->
+                if (v) LauncherUi.keyModeSetup(this) { if (!isFinishing) render() }
+                else Launcher.setKeyMode(this, false)
+            }
+            if (key && !svc) link("Autoriser « Omni IPTV – touche Accueil »", "Accessibilité > Omni IPTV – touche Accueil > Activer") {
+                Launcher.openAccessibilitySettings(this)
+            }
+            if (key) toggle("Remplacer le lanceur d'origine quand il apparaît", Launcher.replaceStock(this),
+                "Au retour d'une application et à l'allumage") { Launcher.setReplaceStock(this, it) }
+            toggle("Ouvrir Omni IPTV à l'allumage du téléviseur", Launcher.bootStart(this), "Après un redémarrage complet") {
+                Launcher.setBootStart(this, it)
+            }
+        }
+        if (on || key) link("↩ Revenir à l'écran d'accueil d'origine", "La touche Accueil ouvrira de nouveau le lanceur du téléviseur") { LauncherUi.leaveHome(this) }
         toggle("Applications et téléviseur sur l'Accueil d'Omni", Launcher.showOnHome(this), "Rangées « Applications » et « Téléviseur »") {
             Launcher.setShowOnHome(it)
         }

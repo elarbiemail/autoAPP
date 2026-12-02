@@ -1,6 +1,5 @@
 package com.elarbi.omniiptv.ui
 
-import android.content.Intent
 import android.os.Bundle
 
 /**
@@ -15,18 +14,12 @@ class HomeLauncherActivity : TvHomeActivity() {
         super.onCreate(savedInstanceState)
         LauncherUi.homeInstance = java.lang.ref.WeakReference(this)
     }
+}
 
-    /**
-     * Les écrans ouverts depuis l'accueil vont dans leur propre tâche (comme avec tout lanceur) :
-     * la touche Accueil revient ici sans les détruire, et Retour depuis eux revient ici.
-     * Les écrans d'Omni repartent à neuf pour ne pas réafficher un lecteur resté en arrière-plan.
-     */
-    override fun startActivity(intent: Intent?, options: Bundle?) {
-        if (intent != null) {
-            val own = intent.component?.packageName == packageName || intent.`package` == packageName
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (own && !intent.hasCategory(Intent.CATEGORY_HOME)) intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        }
-        super.startActivity(intent, options)
-    }
+/**
+ * Accueil d'Omni ouvert par la touche Accueil (service « Omni IPTV – touche Accueil ») sur les
+ * téléviseurs qui imposent leur lanceur : se comporte comme un écran d'accueil (Retour ne quitte pas).
+ */
+class HomeKeyActivity : TvHomeActivity() {
+    override val isHome: Boolean get() = true
 }

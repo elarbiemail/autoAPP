@@ -55,6 +55,34 @@ object LauncherUi {
         }, 2500)
     }
 
+    /**
+     * Lanceur imposé par le fabricant : la touche Accueil ouvre Omni grâce au service d'accessibilité,
+     * et Omni s'ouvre à l'allumage.
+     */
+    fun keyModeSetup(a: Activity, done: () -> Unit = {}) {
+        Launcher.setKeyMode(a, true)
+        Launcher.setReplaceStock(a, true)
+        Launcher.setBootStart(a, true)
+        Launcher.setShowOnHome(true)
+        Launcher.askedKey = true
+        if (Launcher.serviceEnabled(a)) {
+            Ui.toast(a, "La touche Accueil ouvre maintenant Omni IPTV.")
+            done(); return
+        }
+        AlertDialog.Builder(a).setTitle("Dernière étape : autoriser la touche Accueil")
+            .setMessage(
+                "La page Android « Accessibilité » va s'ouvrir :\n\n" +
+                    "   1. choisissez « Omni IPTV – touche Accueil » ;\n" +
+                    "   2. activez-le puis confirmez « OK » ;\n" +
+                    "   3. revenez avec la touche Retour.\n\n" +
+                    "Ce service ne lit ni le contenu de l'écran ni ce que vous tapez : il détecte seulement la touche Accueil " +
+                    "et l'apparition du lanceur d'origine. On peut le désactiver au même endroit."
+            )
+            .setPositiveButton("Ouvrir Accessibilité") { _, _ -> Launcher.openAccessibilitySettings(a); done() }
+            .setNegativeButton("Plus tard") { _, _ -> done() }
+            .show()
+    }
+
     private fun askSettings(a: Activity) {
         val cur = Launcher.defaultHome(a)
         AlertDialog.Builder(a).setTitle("Choisir l'écran d'accueil")
@@ -69,7 +97,7 @@ object LauncherUi {
                     Ui.toast(a, "Touchez « Effacer les valeurs par défaut », puis la touche Accueil.")
                 }
             }
-            .setNeutralButton("Réessayer") { _, _ -> Launcher.openHome(a) }
+            .setNeutralButton("Autre méthode") { _, _ -> keyModeSetup(a) }
             .setNegativeButton("Fermer", null).show()
     }
 
@@ -79,6 +107,8 @@ object LauncherUi {
             .setMessage("La touche Accueil (maison) ouvrira de nouveau le lanceur du téléviseur. Omni IPTV reste installée et s'ouvre depuis la liste des applications.")
             .setPositiveButton("Revenir") { _, _ ->
                 Launcher.setEnabled(a, false)
+                Launcher.setKeyMode(a, false)
+                Launcher.setBootStart(a, false)
                 Launcher.setShowOnHome(false)
                 homeInstance?.get()?.let { if (it !== a) it.finish() }
                 Launcher.openHome(a)

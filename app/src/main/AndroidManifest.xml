@@ -11,6 +11,7 @@
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
 
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Mode « écran d'accueil » : lister et ouvrir les applications installées (Android 11+). -->
     <queries>
@@ -88,6 +89,16 @@
             android:configChanges="keyboard|keyboardHidden|navigation"
             android:windowSoftInputMode="adjustPan|stateHidden" />
         <!-- Écran d'accueil du téléviseur (touche maison) : désactivé tant que l'utilisateur ne l'a pas choisi. -->
+        <!-- Accueil ouvert par la touche Accueil quand le téléviseur impose son lanceur. -->
+        <activity
+            android:name=".ui.HomeKeyActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.elarbi.omniiptv.homekey"
+            android:windowSoftInputMode="adjustPan|stateHidden" />
         <activity
             android:name=".ui.HomeLauncherActivity"
             android:clearTaskOnLaunch="true"
@@ -159,6 +170,36 @@
             android:exported="true" />
 
         <receiver android:name=".data.ReminderReceiver" android:exported="false" />
+        <receiver android:name=".home.BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Touche Accueil → Omni (téléviseurs dont le fabricant impose le lanceur). -->
+        <service
+            android:name=".home.HomeKeyService"
+            android:exported="true"
+            android:label="@string/home_key_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/home_key_service" />
+        </service>
+
+        <!-- Clavier Omni : saisie arabe / français / anglais sans changer la langue de l'interface. -->
+        <service
+            android:name=".ime.OmniKeyboardService"
+            android:exported="true"
+            android:label="@string/ime_name"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data android:name="android.view.im" android:resource="@xml/method" />
+        </service>
         <receiver android:name=".home.InitReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.media.tv.action.INITIALIZE_PROGRAMS" />
