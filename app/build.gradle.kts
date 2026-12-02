@@ -11,8 +11,8 @@ android {
         applicationId = "com.elarbi.omniiptv"
         minSdk = 24
         targetSdk = 34
-        versionCode = 33
-        versionName = "1.5.0"
+        versionCode = 34
+        versionName = "1.5.1"
         // Téléviseurs Google TV / Android TV et téléphones : processeurs ARM (garde l'APK léger malgré FFmpeg).
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
     }
@@ -29,6 +29,16 @@ android {
             enableV2Signing = true
         }
     }
+    // Deux variantes du même APK (même identifiant, même signature) :
+    //  - googletv   : Google TV, Android TV et téléphones avec Google Play (sans service d'accessibilité,
+    //                 que Play Protect bloque sur les applications installées hors Play Store) ;
+    //  - sansgoogle : téléviseurs Android sans Google (Denvel…), avec la touche Accueil → Omni.
+    flavorDimensions += "cible"
+    productFlavors {
+        create("googletv") { dimension = "cible" }
+        create("sansgoogle") { dimension = "cible"; versionNameSuffix = "-sansGoogle" }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

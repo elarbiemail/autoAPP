@@ -61,6 +61,7 @@ object LauncherUi {
      * et Omni s'ouvre à l'allumage.
      */
     fun keyModeSetup(a: Activity, done: () -> Unit = {}) {
+        if (!Launcher.keyServiceAvailable(a)) { otherVersion(a); done(); return }
         Launcher.setKeyMode(a, true)
         Launcher.setReplaceStock(a, true)
         Launcher.setBootStart(a, true)
@@ -96,6 +97,7 @@ object LauncherUi {
      * son service d'accessibilité, l'active, et propose Omni comme écran d'accueil d'Android.
      */
     fun autoSetup(a: Activity, done: () -> Unit = {}) {
+        if (!Launcher.keyServiceAvailable(a)) { otherVersion(a); done(); return }
         Launcher.setKeyMode(a, true)
         Launcher.setReplaceStock(a, true)
         Launcher.setBootStart(a, true)
@@ -149,6 +151,16 @@ object LauncherUi {
                     .show()
             }
         }.start()
+    }
+
+    /** Version Google TV : pas de touche Accueil (bloquée par Play Protect hors Play Store). */
+    fun otherVersion(a: Activity) {
+        AlertDialog.Builder(a).setTitle("Touche Accueil non disponible")
+            .setMessage("Cette version d'Omni IPTV est faite pour Google TV et les appareils avec Google Play : Play Protect " +
+                "refuse l'installation hors Play Store des applications qui prennent la touche Accueil.\n\n" +
+                "Sur un téléviseur Android sans Google qui impose son lanceur (comme le Denvel), installez la version " +
+                "« TV sans Google » d'Omni IPTV : elle contient cette fonction.")
+            .setPositiveButton("OK", null).show()
     }
 
     private fun askSettings(a: Activity) {

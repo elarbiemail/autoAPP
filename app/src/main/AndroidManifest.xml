@@ -14,8 +14,6 @@
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <!-- Accordée seulement par la configuration automatique (débogage du téléviseur) : active la touche Accueil. -->
-    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
 
     <!-- Mode « écran d'accueil » : lister et ouvrir les applications installées (Android 11+). -->
     <queries>
@@ -185,17 +183,6 @@
             </intent-filter>
         </receiver>
 
-        <!-- Touche Accueil → Omni (téléviseurs dont le fabricant impose le lanceur). -->
-        <service
-            android:name=".home.HomeKeyService"
-            android:exported="true"
-            android:label="@string/home_key_name"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data android:name="android.accessibilityservice" android:resource="@xml/home_key_service" />
-        </service>
 
         <!-- Clavier Omni : saisie arabe / français / anglais sans changer la langue de l'interface. -->
         <service

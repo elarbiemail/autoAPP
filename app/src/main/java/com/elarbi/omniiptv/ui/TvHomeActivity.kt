@@ -261,7 +261,8 @@ open class TvHomeActivity : FragmentActivity() {
             return
         }
         // Écran d'accueil demandé mais refusé par le téléviseur (lanceur imposé) : on propose la touche Accueil.
-        if (Launcher.isEnabled(this) && !Launcher.isDefault(this) && !Launcher.keyMode(this) && !Launcher.askedKey) {
+        if (Launcher.keyServiceAvailable(this) && Launcher.isEnabled(this) && !Launcher.isDefault(this) &&
+            !Launcher.keyMode(this) && !Launcher.askedKey) {
             Launcher.askedKey = true
             AlertDialog.Builder(this).setTitle("Le téléviseur garde son lanceur")
                 .setMessage("Ce téléviseur impose son écran d'accueil d'origine. Omni IPTV peut quand même prendre la touche Accueil " +

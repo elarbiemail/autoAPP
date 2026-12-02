@@ -269,7 +269,11 @@ class SettingsActivity : FragmentActivity() {
         }
         val key = Launcher.keyMode(this)
         val svc = Launcher.serviceEnabled(this)
-        if (!(on && isDefault)) {
+        if (!(on && isDefault) && !Launcher.keyServiceAvailable(this)) {
+            note("Si le téléviseur refuse de changer d'écran d'accueil : la touche Accueil → Omni n'existe que dans la version " +
+                "« TV sans Google » (Play Protect la bloque sur les appareils Google).")
+        }
+        if (!(on && isDefault) && Launcher.keyServiceAvailable(this)) {
             note("Si le téléviseur impose son lanceur (aucune question, ou Omni n'apparaît pas dans la liste) : " +
                 "Omni peut prendre la touche Accueil grâce au service d'accessibilité « Omni IPTV – touche Accueil ».")
             toggle("Touche Accueil → Omni IPTV", key, when {

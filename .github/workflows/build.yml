@@ -26,19 +26,25 @@ jobs:
       - name: Compatibilité Android 7 (appels NewApi)
         continue-on-error: true
         run: |
-          gradle lintRelease --no-daemon -q || true
+          gradle lintSansgoogleRelease --no-daemon -q || true
           echo "===== NewApi ====="
           grep -E "NewApi|Error|Warning" app/build/reports/newapi.txt | head -150 || echo "aucun rapport"
-      - name: Renommer l'APK
-        run: cp app/build/outputs/apk/release/app-release.apk OmniIPTV.apk
+      - name: Renommer les APK
+        run: |
+          cp app/build/outputs/apk/googletv/release/app-googletv-release.apk OmniIPTV.apk
+          cp app/build/outputs/apk/sansgoogle/release/app-sansgoogle-release.apk OmniIPTV-TV-sans-Google.apk
       - uses: actions/upload-artifact@v4
         with:
           name: OmniIPTV-apk
-          path: OmniIPTV.apk
+          path: |
+            OmniIPTV.apk
+            OmniIPTV-TV-sans-Google.apk
       - name: Publier en release (lien de téléchargement direct)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: Omni IPTV 1.0.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          files: OmniIPTV.apk
+          files: |
+            OmniIPTV.apk
+            OmniIPTV-TV-sans-Google.apk

@@ -155,8 +155,22 @@ object Launcher {
     // ---------------- Lanceur imposé par le fabricant : touche Accueil ----------------
     private fun p(ctx: Context) = ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE)
 
+    /**
+     * Service « touche Accueil » présent dans cette variante. Absent de la version Google TV : Play Protect
+     * bloque l'installation hors Play Store des applications qui déclarent un service d'accessibilité.
+     */
+    @Volatile private var keyAvail: Boolean? = null
+    fun keyServiceAvailable(ctx: Context): Boolean {
+        keyAvail?.let { return it }
+        val v = try {
+            ctx.packageManager.getServiceInfo(ComponentName(ctx.packageName, KEY_SERVICE), 0); true
+        } catch (e: Exception) { false }
+        keyAvail = v
+        return v
+    }
+
     /** Touche Accueil → Omni (service d'accessibilité), quand Android refuse de changer d'écran d'accueil. */
-    fun keyMode(ctx: Context) = p(ctx).getBoolean("keyMode", false)
+    fun keyMode(ctx: Context) = p(ctx).getBoolean("keyMode", false) && keyServiceAvailable(ctx)
     fun setKeyMode(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("keyMode", on).apply()
 
     /** Le lanceur d'origine est remplacé par Omni quand il apparaît (retour d'une application, allumage). */
