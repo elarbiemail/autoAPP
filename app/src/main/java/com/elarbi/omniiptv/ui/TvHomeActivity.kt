@@ -1814,6 +1814,37 @@ open class TvHomeActivity : FragmentActivity() {
 
     private fun toRail(): View? = railItems[sec]
 
+    /**
+     * Sans souris : la flèche gauche au bord gauche du contenu (premier élément d'une rangée de chaînes,
+     * première colonne d'une grille, puce de tête…) revient au menu latéral, sur la section en cours.
+     * Les listes qui ont déjà leur propre remontée (chaînes → catégories → menu) ne sont pas concernées.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (super.dispatchKeyEvent(event)) return true
+        if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event.action == KeyEvent.ACTION_DOWN) return leftToRail()
+        return false
+    }
+
+    private fun leftToRail(): Boolean {
+        val f = currentFocus ?: return false
+        if (f.parent === rail || !inside(f, content)) return false
+        val next = try { f.focusSearch(View.FOCUS_LEFT) } catch (e: Exception) { null }
+        // Un autre élément du contenu à gauche : déplacement normal.
+        if (next != null && next !== f && inside(next, content)) return false
+        val target = toRail() ?: return false
+        target.requestFocus()
+        return true
+    }
+
+    private fun inside(v: View, parent: View): Boolean {
+        var p: android.view.ViewParent? = v.parent
+        while (p != null) {
+            if (p === parent) return true
+            p = p.parent
+        }
+        return false
+    }
+
     private fun listView() = ListView(this).apply {
         divider = null
         dividerHeight = dp(2)
