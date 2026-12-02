@@ -23,7 +23,7 @@ class HomeKeyService : AccessibilityService() {
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode != KeyEvent.KEYCODE_HOME) return false
-        if (!Launcher.keyMode(this) || Launcher.isSystemHome(this)) return false
+        if (!Launcher.keyMode(this)) return false
         if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
             if (!goHome()) return false
         }
@@ -38,7 +38,6 @@ class HomeKeyService : AccessibilityService() {
         val stock = stockHomes()
         if (pkg in stock) {
             if (!Launcher.keyMode(this) || !Launcher.replaceStock(this) || Launcher.stockAllowed) return
-            if (Launcher.isSystemHome(this)) return
             // Seulement l'écran d'accueil lui-même (pas ses menus ni ses fenêtres de source).
             if (stock[pkg]?.contains(cls) != true) return
             val now = SystemClock.elapsedRealtime()
@@ -59,6 +58,8 @@ class HomeKeyService : AccessibilityService() {
 
     private fun goHome(): Boolean {
         Launcher.stockAllowed = false
+        // Omni est aussi l'écran d'accueil d'Android : on ouvre celui-ci (une seule interface).
+        if (Launcher.isSystemHome(this) && Launcher.openOwnHome(this)) return true
         return Launcher.openKeyHome(this, null, true)
     }
 

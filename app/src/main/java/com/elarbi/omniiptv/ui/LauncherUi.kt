@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.os.Handler
 import android.os.Looper
 import com.elarbi.omniiptv.data.Launcher
+import com.elarbi.omniiptv.data.LocalAdb
 import com.elarbi.omniiptv.data.TunerSource
 import com.elarbi.omniiptv.model.Channel
 
@@ -65,22 +66,89 @@ object LauncherUi {
         Launcher.setBootStart(a, true)
         Launcher.setShowOnHome(true)
         Launcher.askedKey = true
-        if (Launcher.serviceEnabled(a)) {
+        if (Launcher.serviceEnabled(a) || Launcher.enableServiceDirect(a)) {
             Ui.toast(a, "La touche Accueil ouvre maintenant Omni IPTV.")
             done(); return
         }
         AlertDialog.Builder(a).setTitle("Dernière étape : autoriser la touche Accueil")
             .setMessage(
-                "La page Android « Accessibilité » va s'ouvrir :\n\n" +
-                    "   1. choisissez « Omni IPTV – touche Accueil » ;\n" +
-                    "   2. activez-le puis confirmez « OK » ;\n" +
-                    "   3. revenez avec la touche Retour.\n\n" +
+                "Deux façons de faire :\n\n" +
+                    "• Automatique (conseillé si le menu du téléviseur n'a pas « Accessibilité ») : Omni règle tout elle-même. " +
+                    "Le téléviseur demandera une fois « Autoriser le débogage ? » : cochez « Toujours autoriser » puis OK.\n\n" +
+                    "• Page Accessibilité : choisissez « Omni IPTV – touche Accueil », activez-le, confirmez « OK », puis Retour.\n\n" +
                     "Ce service ne lit ni le contenu de l'écran ni ce que vous tapez : il détecte seulement la touche Accueil " +
-                    "et l'apparition du lanceur d'origine. On peut le désactiver au même endroit."
+                    "et l'apparition du lanceur d'origine."
             )
-            .setPositiveButton("Ouvrir Accessibilité") { _, _ -> Launcher.openAccessibilitySettings(a); done() }
+            .setPositiveButton("Automatique") { _, _ -> autoSetup(a, done) }
+            .setNeutralButton("Page Accessibilité") { _, _ ->
+                if (Launcher.openAccessibilitySettings(a)) done()
+                else AlertDialog.Builder(a).setTitle("Page Accessibilité introuvable")
+                    .setMessage("Ce téléviseur n'a pas de page Accessibilité. Utilisez la configuration automatique.")
+                    .setPositiveButton("Automatique") { _, _ -> autoSetup(a, done) }
+                    .setNegativeButton("Fermer") { _, _ -> done() }.show()
+            }
             .setNegativeButton("Plus tard") { _, _ -> done() }
             .show()
+    }
+
+    /**
+     * Configuration automatique par le débogage du téléviseur (ADB local) : autorise Omni à activer
+     * son service d'accessibilité, l'active, et propose Omni comme écran d'accueil d'Android.
+     */
+    fun autoSetup(a: Activity, done: () -> Unit = {}) {
+        Launcher.setKeyMode(a, true)
+        Launcher.setReplaceStock(a, true)
+        Launcher.setBootStart(a, true)
+        Launcher.setShowOnHome(true)
+        Launcher.setEnabled(a, true)
+        val dlg = AlertDialog.Builder(a).setTitle("Configuration automatique")
+            .setMessage("Connexion au débogage du téléviseur…")
+            .setCancelable(false).create()
+        dlg.show()
+        val me = a.packageName
+        val cmds = listOf(
+            "pm grant $me android.permission.WRITE_SECURE_SETTINGS",
+            "settings put secure enabled_accessibility_services '${Launcher.servicesWithOmni(a)}'",
+            "settings put secure accessibility_enabled 1",
+            "pm set-home-activity $me/${Launcher.ALIAS} || cmd package set-home-activity $me/${Launcher.ALIAS}"
+        )
+        Thread {
+            val err: String? = try {
+                LocalAdb.run(a, cmds) {
+                    a.runOnUiThread {
+                        dlg.setMessage("Le téléviseur affiche « Autoriser le débogage ? » :\n\n" +
+                            "   1. cochez « Toujours autoriser depuis cet ordinateur » ;\n   2. choisissez « OK ».\n\nVous avez 2 minutes.")
+                    }
+                }
+                null
+            } catch (e: LocalAdb.Closed) {
+                "Le débogage réseau (ADB) de ce téléviseur est fermé.\n\nIl s'active souvent dans les options pour les développeurs : " +
+                    "Paramètres > Produits (ou À propos), appuyez 7 fois sur « Version » ou « Numéro de build », puis activez " +
+                    "« Débogage USB » / « Débogage réseau » dans les options pour les développeurs. Relancez ensuite la configuration automatique."
+            } catch (e: LocalAdb.Refused) {
+                "L'autorisation a été refusée sur le téléviseur. Relancez et choisissez « OK » (avec « Toujours autoriser »)."
+            } catch (e: java.net.SocketTimeoutException) {
+                "Pas de réponse du téléviseur : l'autorisation n'a pas été donnée à temps. Relancez la configuration automatique."
+            } catch (e: Throwable) {
+                "Échec : ${e.message ?: e.javaClass.simpleName}"
+            }
+            a.runOnUiThread {
+                try { dlg.dismiss() } catch (_: Exception) {}
+                if (a.isFinishing) return@runOnUiThread
+                val svc = Launcher.serviceEnabled(a) || Launcher.enableServiceDirect(a)
+                val home = Launcher.isDefault(a)
+                val msg = if (err != null) err else buildString {
+                    append(if (svc) "✅ Touche Accueil : Omni IPTV.\n" else "⚠ Le service « touche Accueil » n'a pas pu être activé.\n")
+                    append(if (home) "✅ Omni IPTV est l'écran d'accueil d'Android.\n" else "ℹ Le téléviseur garde son lanceur ; la touche Accueil passe quand même par Omni.\n")
+                    append("\nAppuyez sur la touche Accueil (maison) de la télécommande pour essayer.")
+                }
+                AlertDialog.Builder(a).setTitle(if (err == null) "Configuration terminée" else "Configuration impossible")
+                    .setMessage(msg)
+                    .apply { if (err != null && err.contains("développeurs")) setNeutralButton("Paramètres du téléviseur") { _, _ -> Launcher.openSystemSettings(a) } }
+                    .setPositiveButton("OK") { _, _ -> done() }
+                    .show()
+            }
+        }.start()
     }
 
     private fun askSettings(a: Activity) {

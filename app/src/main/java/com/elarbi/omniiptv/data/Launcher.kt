@@ -175,9 +175,45 @@ object Launcher {
         on && list.split(':').any { it.equals("${ctx.packageName}/$KEY_SERVICE", true) || it.equals("${ctx.packageName}/.home.HomeKeyService", true) }
     } catch (e: Exception) { false }
 
-    fun openAccessibilitySettings(ctx: Context): Boolean = try {
-        ctx.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
-    } catch (e: Exception) { openSystemSettings(ctx) }
+    /**
+     * Page Android « Accessibilité ». Beaucoup de téléviseurs la cachent de leur menu : on essaie aussi
+     * les réglages Android d'origine. Faux si aucune n'existe (→ configuration automatique).
+     */
+    fun openAccessibilitySettings(ctx: Context): Boolean {
+        val pm = ctx.packageManager
+        val tries = listOf(
+            Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS),
+            Intent().setClassName("com.android.settings", "com.android.settings.Settings\$AccessibilitySettingsActivity"),
+            Intent().setClassName("com.android.tv.settings", "com.android.tv.settings.accessibility.AccessibilityActivity")
+        )
+        for (i in tries) {
+            if (pm.resolveActivity(i, 0) == null) continue
+            try { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true } catch (_: Exception) {}
+        }
+        return false
+    }
+
+    /** Autorisation « réglages sécurisés » accordée (par la configuration automatique). */
+    fun canWriteSecure(ctx: Context) =
+        ctx.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") == PackageManager.PERMISSION_GRANTED
+
+    /** Liste des services d'accessibilité avec celui d'Omni ajouté. */
+    fun servicesWithOmni(ctx: Context): String {
+        val cur = android.provider.Settings.Secure.getString(ctx.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+        val me = "${ctx.packageName}/$KEY_SERVICE"
+        return (cur.split(':').filter { it.isNotBlank() && it != "null" && !it.equals(me, true) } + me).joinToString(":")
+    }
+
+    /** Active le service directement (si l'autorisation a été accordée). */
+    fun enableServiceDirect(ctx: Context): Boolean {
+        if (!canWriteSecure(ctx)) return false
+        return try {
+            val cr = ctx.contentResolver
+            android.provider.Settings.Secure.putString(cr, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, servicesWithOmni(ctx))
+            android.provider.Settings.Secure.putInt(cr, android.provider.Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+            true
+        } catch (e: Exception) { false }
+    }
 
     /** Omni vraiment écran d'accueil d'Android (touche maison gérée par le système). */
     fun isSystemHome(ctx: Context) = isEnabled(ctx) && isDefault(ctx)

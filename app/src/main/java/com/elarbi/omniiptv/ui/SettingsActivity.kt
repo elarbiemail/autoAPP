@@ -281,7 +281,11 @@ class SettingsActivity : FragmentActivity() {
                 else Launcher.setKeyMode(this, false)
             }
             if (key && !svc) link("Autoriser « Omni IPTV – touche Accueil »", "Accessibilité > Omni IPTV – touche Accueil > Activer") {
-                Launcher.openAccessibilitySettings(this)
+                if (!Launcher.enableServiceDirect(this) && !Launcher.openAccessibilitySettings(this))
+                    Ui.toast(this, "Pas de page Accessibilité sur ce téléviseur : utilisez la configuration automatique.")
+            }
+            if (!svc || !isDefault) link("⚡ Configuration automatique", "Sans passer par les menus : touche Accueil et écran d'accueil (débogage du téléviseur)") {
+                LauncherUi.autoSetup(this) { if (!isFinishing) render() }
             }
             if (key) toggle("Remplacer le lanceur d'origine quand il apparaît", Launcher.replaceStock(this),
                 "Au retour d'une application et à l'allumage") { Launcher.setReplaceStock(this, it) }
