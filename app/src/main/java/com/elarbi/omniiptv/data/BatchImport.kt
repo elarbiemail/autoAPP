@@ -50,9 +50,9 @@ object BatchImport {
     // Reconnaissance du texte collé
     // ======================================================================
     private val urlRe = Regex("""https?://[^\s"'<>|,;]+""", RegexOption.IGNORE_CASE)
-    private val macRe = Regex("""(?<![0-9A-Fa-f:])([0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:])""")
-    private val userRe = Regex("""(?i)\b(?:user(?:name)?|login|utilisateur|usuario|uname)\b(?![\-\s]*agent)\s*[:=>\-]*\s*([^\s|,;]+)""")
-    private val passRe = Regex("""(?i)\b(?:pass(?:word)?|pwd|mot de passe|senha|pw)\b\s*[:=>\-]*\s*([^\s|,;]+)""")
+    private val macRe = Regex("""(?<![0-9A-Fa-f\:])([0-9A-Fa-f]{2}[\:\-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f\:])""")
+    private val userRe = Regex("""(?i)\b(?:user(?:name)?|login|utilisateur|usuario|uname)\b(?![\-\s]*agent)\s*[\:=>\-]*\s*([^\s|,;]+)""")
+    private val passRe = Regex("""(?i)\b(?:pass(?:word)?|pwd|mot de passe|senha|pw)\b\s*[\:=>\-]*\s*([^\s|,;]+)""")
     private val stopWords = setOf("url", "portal", "portail", "host", "server", "serveur", "lien", "link", "real", "adresse",
         "address", "mac", "exp", "expiration", "expire", "m3u", "panel", "dns", "http", "https")
 
