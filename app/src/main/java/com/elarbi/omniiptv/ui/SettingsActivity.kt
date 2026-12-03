@@ -43,10 +43,26 @@ class SettingsActivity : FragmentActivity() {
     private var narrow = false
     private var cat = 0
 
-    private val categories = listOf(
-        "🔌  Sources", "🗂  Listes et guide TV", "▶  Lecture et décodage", "🖥  Affichage et démarrage",
-        "🏠  Écran d'accueil du TV", "🚀  Lanceur du téléviseur", "⌨  Clavier (arabe, français…)", "🎨  Thème", "🔒  Contrôle parental", "⏰  Rappels", "💾  Sauvegarde et aide"
-    )
+    /** Rubriques des réglages (le clavier n'existe que dans la version « TV sans Google »). */
+    private val sections: List<Pair<String, () -> Unit>> by lazy {
+        val imeHere = try {
+            packageManager.getServiceInfo(android.content.ComponentName(packageName, "com.elarbi.omniiptv.ime.OmniKeyboardService"), 0); true
+        } catch (e: Exception) { false }
+        buildList {
+            add("🔌  Sources" to { sources() })
+            add("🗂  Listes et guide TV" to { lists() })
+            add("▶  Lecture et décodage" to { playback() })
+            add("🖥  Affichage et démarrage" to { display() })
+            add("🏠  Écran d'accueil du TV" to { homeScreen() })
+            add("🚀  Lanceur du téléviseur" to { launcher() })
+            if (imeHere) add("⌨  Clavier (arabe, français…)" to { keyboard() })
+            add("🎨  Thème" to { theme() })
+            add("🔒  Contrôle parental" to { parental() })
+            add("⏰  Rappels" to { reminders() })
+            add("💾  Sauvegarde et aide" to { backupHelp() })
+        }
+    }
+    private val categories get() = sections.map { it.first }
 
     private val startViews = listOf(
         "home" to "Accueil", "live" to "Direct", "movies" to "Films", "series" to "Séries",
@@ -182,19 +198,7 @@ class SettingsActivity : FragmentActivity() {
     private fun render() {
         box.removeAllViews()
         paneTitle.text = (if (narrow) "‹  " else "") + categories[cat].substringAfter("  ")
-        when (cat) {
-            0 -> sources()
-            1 -> lists()
-            2 -> playback()
-            3 -> display()
-            4 -> homeScreen()
-            5 -> launcher()
-            6 -> keyboard()
-            7 -> theme()
-            8 -> parental()
-            9 -> reminders()
-            else -> backupHelp()
-        }
+        sections.getOrNull(cat)?.second?.invoke()
     }
 
     /** Clavier Omni : langue de saisie (arabe, français, anglais) indépendante de la langue de l'interface. */

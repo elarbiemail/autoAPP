@@ -17,5 +17,17 @@
             </intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/home_key_service" />
         </service>
+
+        <!-- Clavier Omni : saisie arabe / français / anglais sans changer la langue de l'interface. -->
+        <service
+            android:name="com.elarbi.omniiptv.ime.OmniKeyboardService"
+            android:exported="true"
+            android:label="@string/ime_name"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data android:name="android.view.im" android:resource="@xml/method" />
+        </service>
     </application>
 </manifest>

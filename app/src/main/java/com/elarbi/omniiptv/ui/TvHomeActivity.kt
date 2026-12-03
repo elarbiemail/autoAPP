@@ -929,6 +929,7 @@ open class TvHomeActivity : FragmentActivity() {
         r.addView(Ui.button(this@TvHomeActivity, "📡 Portail MAC (Stalker)", false) { addSource(SourceType.STALKER) })
         r.addView(Ui.button(this@TvHomeActivity, "🔑 Compte Xtream", false) { addSource(SourceType.XTREAM) })
         r.addView(Ui.button(this@TvHomeActivity, "📄 Liste M3U", false) { addSource(SourceType.M3U) })
+        r.addView(Ui.button(this@TvHomeActivity, "📋 Par lots", false) { startActivity(Intent(this@TvHomeActivity, BatchImportActivity::class.java)) })
         r.addView(Ui.button(this@TvHomeActivity, "📲 Depuis le téléphone", false) { receiveFromPhone() })
         r.addView(Ui.button(this@TvHomeActivity, "Plus…", false) { addSourceDialog() })
         addView(r)
@@ -1547,6 +1548,7 @@ open class TvHomeActivity : FragmentActivity() {
     // ======================================================================
     private fun buildSources(): View {
         chip("＋ Ajouter une source", false) { addSourceDialog() }
+        chip("📋 Ajouter par lots", false) { startActivity(Intent(this, BatchImportActivity::class.java)) }
         chip("📲 Recevoir du téléphone", false) { receiveFromPhone() }
         chip("↻ Tout actualiser", false) { refreshAll(onlyShown = false) }
         chip("♻ Libérer de l'espace", false) { freeSpace() }
@@ -1668,6 +1670,7 @@ open class TvHomeActivity : FragmentActivity() {
             "📡 Portail MAC (Stalker / Ministra)" to { addSource(SourceType.STALKER) },
             "🔑 Compte Xtream Codes" to { addSource(SourceType.XTREAM) },
             "📄 Liste M3U / M3U8 (adresse ou fichier)" to { addSource(SourceType.M3U) },
+            "📋 Plusieurs sources à la fois (par lots, avec vérification)" to { startActivity(Intent(this, BatchImportActivity::class.java)) },
             "📲 Depuis le téléphone (sans taper les adresses)" to { receiveFromPhone() },
             "▶ Chaînes YouTube Live" to { startActivity(Intent(this, YoutubeActivity::class.java)) },
             "📺 Chaînes du téléviseur (TNT, satellite, câble)" to {

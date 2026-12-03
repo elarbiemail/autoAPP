@@ -353,6 +353,25 @@ class StalkerClient(private val s: Source) {
         return out
     }
 
+    /**
+     * Contrôle rapide (ajout par lots) : nombre de chaînes annoncé par le portail et les chaînes de la
+     * première page, sans télécharger toute la liste.
+     */
+    fun quickCheck(): Pair<Int, List<Channel>> {
+        login()
+        val js = call("type=itv&action=get_ordered_list&genre=*&fav=0&sortby=number&p=1") as? JSONObject
+            ?: throw IOException("Liste des chaînes refusée par le portail")
+        val data = js.optJSONArray("data") ?: JSONArray()
+        val out = ArrayList<Channel>()
+        for (i in 0 until data.length()) {
+            val o = data.optJSONObject(i) ?: continue
+            val id = o.str("id")
+            out += Channel(key = "${s.id}|stk$id", sourceId = s.id, name = o.str("name"), url = "stalker:" + o.str("cmd"), userAgent = userAgent)
+        }
+        val total = js.str("total_items").toIntOrNull() ?: 0
+        return maxOf(total, out.size) to out
+    }
+
     /** Lien de lecture temporaire d'une chaîne (type itv) ou d'un film / épisode (type vod). */
     fun createLink(cmd: String, type: String = "itv", series: String = "", id: String = ""): String {
         val direct = clean(cmd)

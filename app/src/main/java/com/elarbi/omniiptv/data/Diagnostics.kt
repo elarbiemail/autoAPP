@@ -396,6 +396,11 @@ object Diagnostics {
         val headers = HashMap(StreamResolver.headers(ch))
         headers["User-Agent"] = StreamResolver.userAgent(ch)
         if (ch.referer.isNotBlank()) headers["Referer"] = ch.referer
+        probe(url, headers, r, seconds)
+    }
+
+    /** Ouvre un lien de lecture et mesure : premières données, format, débit, vitesse de réception, coupures. */
+    fun probe(url: String, headers: Map<String, String>, r: Report, seconds: Int) {
         val t1 = now()
         try {
             val req = Request.Builder().url(url).apply { headers.forEach { (k, v) -> header(k, v) } }.build()

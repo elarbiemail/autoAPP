@@ -87,6 +87,11 @@
         <activity android:name=".ui.SeriesActivity" />
         <activity android:name=".ui.BrowseActivity" />
         <activity
+            android:name=".ui.BatchImportActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+        <activity
             android:name=".ui.DiagnosticActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"
             android:exported="false" />
@@ -184,17 +189,6 @@
         </receiver>
 
 
-        <!-- Clavier Omni : saisie arabe / français / anglais sans changer la langue de l'interface. -->
-        <service
-            android:name=".ime.OmniKeyboardService"
-            android:exported="true"
-            android:label="@string/ime_name"
-            android:permission="android.permission.BIND_INPUT_METHOD">
-            <intent-filter>
-                <action android:name="android.view.InputMethod" />
-            </intent-filter>
-            <meta-data android:name="android.view.im" android:resource="@xml/method" />
-        </service>
         <receiver android:name=".home.InitReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.media.tv.action.INITIALIZE_PROGRAMS" />

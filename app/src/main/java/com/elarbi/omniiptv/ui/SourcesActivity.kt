@@ -47,6 +47,9 @@ class SourcesActivity : FragmentActivity() {
             container.addView(Ui.button(this, "$mark${s.name}  —  ${s.typeLabel}\n$counts • liste $saved$diff") { options(s) })
         }
         container.addView(Ui.button(this, "☰ Afficher plusieurs sources ensemble…") { SourcePicker.pickSeveral(this) { render() } })
+        container.addView(Ui.button(this, "＋ Ajouter plusieurs sources à la fois (par lots, avec vérification)") {
+            startActivity(Intent(this, BatchImportActivity::class.java))
+        })
         container.addView(Ui.button(this, "＋ Ajouter une liste M3U") { add(SourceType.M3U) })
         container.addView(Ui.button(this, "＋ Ajouter Xtream Codes") { add(SourceType.XTREAM) })
         container.addView(Ui.button(this, "＋ Ajouter un portail MAC") { add(SourceType.STALKER) })
