@@ -361,6 +361,9 @@ class SettingsActivity : FragmentActivity() {
     }
 
     private fun playback() {
+        link("💬 Sous-titres en ligne (OpenSubtitles)",
+            if (com.elarbi.omniiptv.data.Subtitles.configured) "Clé API enregistrée • langues : ${com.elarbi.omniiptv.data.Subtitles.languages}"
+            else "Clé API gratuite à saisir pour rechercher des sous-titres") { SubtitleUi.configure(this) { render() } }
         note(PlayerFactory.describe(this))
         choice("Mémoire tampon", listOf(
             "auto" to "Automatique — recommandé (la mémoire suit la résolution : SD, HD, 4K)",

@@ -1,5 +1,6 @@
 package com.elarbi.omniiptv.ui
 
+import android.app.AlertDialog
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -9,6 +10,8 @@ import android.widget.TextView
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.elarbi.omniiptv.R
+import com.elarbi.omniiptv.data.BatchImport
+import com.elarbi.omniiptv.data.Diagnostics
 import com.elarbi.omniiptv.data.Repo
 import com.elarbi.omniiptv.home.HomeSyncWorker
 import com.elarbi.omniiptv.model.Source
@@ -89,6 +92,12 @@ class AddSourceActivity : FragmentActivity() {
         findViewById<Button>(R.id.btn_mac).setOnClickListener { fMac.setText(Repo.randomMac()) }
         findViewById<Button>(R.id.btn_cancel).setOnClickListener { finish() }
         btnSave.setOnClickListener { save(true) }
+        // Vérifier sans enregistrer (aussi pour une source existante modifiée).
+        (btnSave.parent as android.widget.LinearLayout).addView(Button(this).apply {
+            text = "🔍 Vérifier"
+            isAllCaps = false
+            setOnClickListener { verifyOnly() }
+        }, 0)
         if (e != null) {
             // Mode modification : le titre l'indique, et on peut enregistrer sans tout recharger.
             title.text = "Modifier : ${e.name}"
@@ -106,7 +115,45 @@ class AddSourceActivity : FragmentActivity() {
         fUrl.requestFocus()
     }
 
-    private fun save(reload: Boolean) {
+    /**
+     * Vérifie la source (compte, liste, lecture d'une chaîne) et montre le résultat : on reste sur cet écran
+     * pour voir et décider (ajouter, corriger).
+     */
+    private fun verify(s: Source, then: (Boolean) -> Unit) {
+        status.text = "⏳ Vérification : compte, liste, puis quelques secondes de lecture d'une chaîne…"
+        btnSave.isEnabled = false
+        val c = BatchImport.Candidate(s.type, s.url, mac = s.mac, user = s.username, pass = s.password)
+        lifecycleScope.launch {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                Diagnostics.cancelled = false
+                try { BatchImport.check(c, true) } catch (_: Throwable) {}
+            }
+            btnSave.isEnabled = true
+            if (isFinishing) return@launch
+            val icon = when (c.state) { BatchImport.State.OK -> "✅ "; BatchImport.State.WARN -> "⚠ "; else -> "" }
+            status.text = icon + c.detail
+            AlertDialog.Builder(this@AddSourceActivity)
+                .setTitle(when (c.state) {
+                    BatchImport.State.OK -> "✅ La source fonctionne"
+                    BatchImport.State.WARN -> "⚠ La source fonctionne, avec des réserves"
+                    else -> "❌ La source ne fonctionne pas"
+                })
+                .setMessage(c.detail.replace("  •  ", "\n") + "\n\nQue voulez-vous faire ?")
+                .setPositiveButton(if (c.state == BatchImport.State.FAIL) "Ajouter quand même" else "Ajouter") { _, _ -> then(true) }
+                .setNegativeButton("Corriger") { _, _ -> then(false); fUrl.requestFocus() }
+                .setOnCancelListener { then(false) }
+                .show()
+        }
+    }
+
+    /** Bouton « Vérifier » : même contrôle, sans enregistrer tant que l'utilisateur ne choisit pas « Ajouter ». */
+    private fun verifyOnly() { verifyRequested = true; save(true) }
+    private var verifyRequested = false
+
+    private fun verifiable(s: Source) = s.url.startsWith("http", true) &&
+        (s.type == SourceType.XTREAM || s.type == SourceType.STALKER || s.type == SourceType.M3U)
+
+    private fun save(reload: Boolean, checked: Boolean = false) {
         var url = fUrl.text.toString().trim()
         var user = fUser.text.toString().trim()
         var pass = fPass.text.toString().trim()
@@ -131,6 +178,10 @@ class AddSourceActivity : FragmentActivity() {
             mac = if (type == SourceType.STALKER) mac else "",
             epgUrl = fEpg.text.toString().trim(), userAgent = fUa.text.toString().trim()
         )
+        // Nouvelle source : vérification d'abord, résultat affiché, l'utilisateur décide.
+        val wantVerify = verifyRequested
+        verifyRequested = false
+        if ((wantVerify || editing == null) && !checked && verifiable(s)) { verify(s) { ok -> if (ok) save(reload, true) }; return }
         val old = editing
         Repo.upsertSource(s)
         Repo.activeSourceId = s.id

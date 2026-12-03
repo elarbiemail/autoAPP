@@ -60,6 +60,7 @@
                 <TextView android:id="@+id/mp_next" style="@style/Chip" android:text="Suiv. ▶" />
                 <TextView android:id="@+id/mp_fav" style="@style/Chip" android:text="☆ Favori" />
                 <TextView android:id="@+id/mp_quality" style="@style/Chip" android:text="Qualité" />
+                <TextView android:id="@+id/mp_subs" style="@style/Chip" android:text="💬 Sous-titres" />
                 <TextView android:id="@+id/mp_full" style="@style/Chip" android:text="⛶ Plein écran" />
                 <TextView android:id="@+id/mp_pip" style="@style/Chip" android:text="Réduire" />
                 <TextView android:id="@+id/mp_options" style="@style/Chip" android:text="⋯ Options" />

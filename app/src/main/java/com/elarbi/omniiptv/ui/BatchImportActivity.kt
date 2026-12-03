@@ -121,8 +121,35 @@ class BatchImportActivity : FragmentActivity() {
         root.addView(HorizontalScrollView(this).apply { addView(bottom); isHorizontalScrollBarEnabled = false })
         setContentView(root)
         paintTypes(); paintStream()
-        intent.getStringExtra("text")?.let { input.setText(it); analyse() }
+        val kept = keep
+        if (savedInstanceState != null && kept != null) {
+            // Écran recréé (rotation, mémoire, clavier) : on retrouve la liste et les résultats.
+            forced = kept.forced; testStream = kept.stream
+            cands.addAll(kept.list)
+            paintTypes(); paintStream()
+        } else intent.getStringExtra("text")?.let { input.setText(it); analyse() }
         refresh()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        keep = Kept(ArrayList(cands), forced, testStream)
+    }
+
+    /** On ne quitte pas l'écran de vérification par erreur : les résultats seraient perdus. */
+    override fun onBackPressed() {
+        val pendingAdd = cands.count { !it.existing && it.state != State.FAIL }
+        if (pendingAdd > 0 || pending > 0) {
+            AlertDialog.Builder(this).setTitle("Quitter la vérification ?")
+                .setMessage("$pendingAdd source(s) reconnue(s) ne sont pas encore ajoutées. Les résultats seront perdus.")
+                .setPositiveButton("Rester", null)
+                .setNegativeButton("Quitter") { _, _ -> keep = null; finish() }
+                .show()
+            return
+        }
+        keep = null
+        @Suppress("DEPRECATION")
+        super.onBackPressed()
     }
 
     override fun onDestroy() {
@@ -209,6 +236,7 @@ class BatchImportActivity : FragmentActivity() {
         val p = Executors.newFixedThreadPool(3)
         pool = p
         val g = ++gen
+        com.elarbi.omniiptv.data.Diagnostics.cancelled = false
         pending = list.size
         list.forEach { it.state = State.WAIT; it.detail = "En attente…" }
         refresh()
@@ -235,12 +263,24 @@ class BatchImportActivity : FragmentActivity() {
         refresh()
     }
 
+    /** Fin de la vérification : on reste ici, avec le bilan et le choix de la suite. */
     private fun done() {
         val ok = cands.count { it.state == State.OK }
         val warn = cands.count { it.state == State.WARN }
         val fail = cands.count { it.state == State.FAIL }
-        Ui.toast(this, "Vérification terminée : $ok qui marchent, $warn à surveiller, $fail en échec")
-        btnAdd.requestFocus()
+        listView.requestFocus()
+        listView.setSelection(0)
+        AlertDialog.Builder(this).setTitle("Vérification terminée")
+            .setMessage("✅ $ok source(s) qui marchent\n⚠ $warn à surveiller (lecture lente, expiration proche, connexions prises…)\n" +
+                "❌ $fail en échec\n\nConsultez le détail de chaque source dans la liste (OK maintenu : détail complet), puis décidez.")
+            .setPositiveButton(if (ok > 0) "Ajouter les $ok qui marchent" else "Voir les résultats") { _, _ ->
+                if (ok > 0) {
+                    cands.forEach { if (!it.existing) it.checked = it.state == State.OK }
+                    refresh(); addChecked()
+                }
+            }
+            .setNegativeButton("Voir les résultats", null)
+            .show()
     }
 
     // ---------------- Ajout ----------------
@@ -261,6 +301,7 @@ class BatchImportActivity : FragmentActivity() {
     }
 
     private fun save(chosen: List<Candidate>, load: Boolean) {
+        keep = null
         val used = HashSet(Repo.sources.map { it.name })
         val sources = chosen.map { c ->
             var name = c.label.replace("  ·  ", " · ")
@@ -293,6 +334,16 @@ class BatchImportActivity : FragmentActivity() {
         if (!c.existing) {
             opts += (if (c.checked) "☐ Ne pas ajouter" else "☑ Ajouter") to { c.checked = !c.checked; refresh() }
             opts += "▶ Vérifier cette source" to { test(listOf(c)) }
+        }
+        opts += "ℹ Détail de la vérification" to {
+            val who = when (c.type) {
+                SourceType.STALKER -> "Portail : ${c.url}\nMAC : ${c.mac}"
+                SourceType.XTREAM -> "Serveur : ${c.url}\nIdentifiant : ${c.user}"
+                else -> "Liste : ${c.url}"
+            }
+            AlertDialog.Builder(this).setTitle(c.label)
+                .setMessage(who + "\n\n" + c.detail.ifBlank { "Pas encore vérifiée." }.replace("  •  ", "\n"))
+                .setPositiveButton("OK", null).show()
         }
         opts += "🗑 Retirer de la liste" to { cands.remove(c); refresh() }
         AlertDialog.Builder(this).setTitle(c.label)
@@ -338,7 +389,11 @@ class BatchImportActivity : FragmentActivity() {
         }
     }
 
+    private class Kept(val list: List<Candidate>, val forced: SourceType?, val stream: Boolean)
+
     companion object {
         private val HINT = Color.parseColor("#9AA3B5")
+        /** Résultats gardés si l'écran est recréé. */
+        private var keep: Kept? = null
     }
 }

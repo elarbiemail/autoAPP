@@ -208,6 +208,7 @@ class PlayerActivity : FragmentActivity() {
         player = PlayerFactory.create(this)
         playerView.player = player
         playerView.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+        styleSubtitles()
         player.addListener(listener)
         player.addAnalyticsListener(analytics)
 
@@ -330,6 +331,7 @@ class PlayerActivity : FragmentActivity() {
         speedBps = 0
         qualityLabel = "Auto"
         audioNotified = false
+        subsNotified = false
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
             .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
@@ -355,9 +357,13 @@ class PlayerActivity : FragmentActivity() {
                 currentUrl = url
                 PlayerFactory.play(
                     this@PlayerActivity, player, url, StreamResolver.userAgent(ch), ch.referer,
-                    forceHls = YouTube.isYouTube(ch.url) || StreamResolver.looksHls(url), headers = StreamResolver.headers(ch, attempt)
+                    forceHls = YouTube.isYouTube(ch.url) || StreamResolver.looksHls(url), headers = StreamResolver.headers(ch, attempt),
+                    subtitles = subsFor(ch)
                 )
-                if (ch.isVod) {
+                val seekTo = pendingSeek
+                pendingSeek = 0L
+                if (seekTo > 0) player.seekTo(seekTo)
+                else if (ch.isVod) {
                     val pos = Library.position(ch.key)
                     if (pos != null && pos > 0) {
                         player.seekTo(pos)
@@ -377,9 +383,15 @@ class PlayerActivity : FragmentActivity() {
     }
 
     private var audioNotified = false
+    private var subsNotified = false
 
     private val listener = object : Player.Listener {
         override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+            val ch0 = list.getOrNull(index)
+            if (!subsNotified && ch0 != null && ch0.isVod && textTracks().isNotEmpty()) {
+                subsNotified = true
+                Ui.toast(this@PlayerActivity, "💬 ${textTracks().size} sous-titre(s) disponible(s) : Options > Sous-titres (ou touche bleue / CC)")
+            }
             if (audioNotified) return
             val langs = audioTracks().mapNotNull { langName(it.second.language) }.distinct()
             if (langs.size >= 2) {
@@ -440,7 +452,7 @@ class PlayerActivity : FragmentActivity() {
             if (!retried && !StreamResolver.isStalker(ch) && currentUrl.isNotBlank() && !currentUrl.contains(".m3u8")) {
                 retried = true
                 val alt = if (currentUrl.endsWith(".ts")) currentUrl.removeSuffix(".ts") + ".m3u8" else currentUrl
-                PlayerFactory.play(this@PlayerActivity, player, alt, StreamResolver.userAgent(ch), ch.referer, forceHls = true)
+                PlayerFactory.play(this@PlayerActivity, player, alt, StreamResolver.userAgent(ch), ch.referer, forceHls = true, subtitles = subsFor(ch))
                 return
             }
             if (YouTube.isYouTube(ch.url)) {
@@ -579,7 +591,8 @@ class PlayerActivity : FragmentActivity() {
                 val url = StreamResolver.resolve(ch)
                 currentUrl = url
                 PlayerFactory.play(this@PlayerActivity, player, url, StreamResolver.userAgent(ch), ch.referer,
-                    forceHls = YouTube.isYouTube(ch.url) || StreamResolver.looksHls(url), headers = StreamResolver.headers(ch))
+                    forceHls = YouTube.isYouTube(ch.url) || StreamResolver.looksHls(url), headers = StreamResolver.headers(ch),
+                    subtitles = subsFor(ch))
                 if (resumeAt > 0) player.seekTo(resumeAt)
             } catch (e: Throwable) {
                 reconnect(ch, e.message ?: "erreur réseau")
@@ -598,7 +611,8 @@ class PlayerActivity : FragmentActivity() {
                 val url = StreamResolver.resolve(ch, attempt)
                 currentUrl = url
                 PlayerFactory.play(this@PlayerActivity, player, url, StreamResolver.userAgent(ch), ch.referer,
-                    forceHls = stalkerHls || StreamResolver.looksHls(url), headers = StreamResolver.headers(ch, attempt))
+                    forceHls = stalkerHls || StreamResolver.looksHls(url), headers = StreamResolver.headers(ch, attempt),
+                    subtitles = subsFor(ch))
                 if (resumeAt > 0) player.seekTo(resumeAt)
             } catch (e: Throwable) {
                 // Portail injoignable un instant (réseau, session) : on réessaie plus tard.
@@ -765,7 +779,7 @@ class PlayerActivity : FragmentActivity() {
         val audios = audioTracks()
         val cur = audios.firstOrNull { it.third }?.second
         items += "🔊 Langue audio" + (if (audios.size > 1) " (${audios.size} pistes" + (cur?.let { " • " + audioLabel(it) } ?: "") + ")" else "") to { audioMenu() }
-        items += "Sous-titres" to { trackMenu(C.TRACK_TYPE_TEXT) }
+        items += "💬 Sous-titres" + subsSummary() to { subtitleMenu() }
         items += "Format de l'image" to { aspectMenu() }
         items += (if (showStats) "Masquer les statistiques" else "Afficher vitesse et statistiques") to {
             showStats = !showStats
@@ -825,6 +839,178 @@ class PlayerActivity : FragmentActivity() {
     }
 
     /** Choix de la langue audio : retenue pour la chaîne ; langue préférée réglable pour toutes. */
+    // ---------------- Sous-titres ----------------
+    /** Sous-titres ajoutés par l'utilisateur, par chaîne / film (gardés pendant la séance). */
+    private val extSubs = HashMap<String, MutableList<androidx.media3.common.MediaItem.SubtitleConfiguration>>()
+    /** Position à retrouver après un rechargement (ajout de sous-titres). */
+    private var pendingSeek = 0L
+
+    private fun subsFor(ch: Channel): List<androidx.media3.common.MediaItem.SubtitleConfiguration> = extSubs[ch.key] ?: emptyList()
+
+    private fun textTracks(): List<Triple<androidx.media3.common.Tracks.Group, Int, Format>> {
+        val out = ArrayList<Triple<androidx.media3.common.Tracks.Group, Int, Format>>()
+        for (g in player.currentTracks.groups) {
+            if (g.type != C.TRACK_TYPE_TEXT) continue
+            for (i in 0 until g.length) if (g.isTrackSupported(i)) out += Triple(g, i, g.getTrackFormat(i))
+        }
+        return out
+    }
+
+    private fun subsSummary(): String {
+        val t = textTracks()
+        val on = t.firstOrNull { it.first.isTrackSelected(it.second) }
+        return when {
+            on != null -> " (" + subLabel(on.third) + ")"
+            t.isNotEmpty() -> " (${t.size} disponible(s), désactivés)"
+            else -> ""
+        }
+    }
+
+    private fun subLabel(f: Format): String = listOfNotNull(langName(f.language), f.label?.takeIf { it.isNotBlank() && !it.equals(langName(f.language), true) })
+        .joinToString(" · ").ifBlank { "Piste" }
+
+    /** Taille et contour lisibles sur un téléviseur. */
+    private fun styleSubtitles() {
+        playerView.subtitleView?.apply {
+            setApplyEmbeddedStyles(false)
+            setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * com.elarbi.omniiptv.data.Subtitles.sizePercent / 100f)
+            setStyle(androidx.media3.ui.CaptionStyleCompat(
+                android.graphics.Color.WHITE, 0x66000000, android.graphics.Color.TRANSPARENT,
+                androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, null
+            ))
+        }
+    }
+
+    /** Bouton « Sous-titres » : pistes de la source, recherche en ligne, lien, taille. */
+    private fun subtitleMenu() {
+        val ch = list.getOrNull(index) ?: return
+        val tracks = textTracks()
+        val params = player.trackSelectionParameters
+        val off = params.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT) || tracks.none { it.first.isTrackSelected(it.second) }
+        val labels = ArrayList<String>()
+        val actions = ArrayList<() -> Unit>()
+        labels += (if (off) "● " else "    ") + "Désactivés"
+        actions += {
+            player.trackSelectionParameters = params.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+            Ui.toast(this, "Sous-titres désactivés")
+        }
+        val ext = subsFor(ch).mapNotNull { it.label }.toSet()
+        for ((g, i, f) in tracks) {
+            val mine = f.label?.let { it in ext } == true
+            labels += (if (!off && g.isTrackSelected(i)) "● " else "    ") + subLabel(f) + if (mine) "  (téléchargé)" else "  (dans la source)"
+            actions += {
+                player.trackSelectionParameters = params.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i))
+                    .build()
+                Ui.toast(this, "💬 ${subLabel(f)}")
+            }
+        }
+        labels += "🔍 Rechercher en ligne (OpenSubtitles)…"
+        actions += { searchSubs(ch) }
+        labels += "🔗 Charger depuis un lien (.srt, .vtt, .zip)…"
+        actions += { subsFromLink(ch) }
+        labels += "🔠 Taille du texte : ${com.elarbi.omniiptv.data.Subtitles.sizePercent} %"
+        actions += { SubtitleUi.sizeMenu(this) { styleSubtitles() } }
+        AlertDialog.Builder(this)
+            .setTitle(if (tracks.isEmpty()) "Sous-titres — aucun dans la source" else "Sous-titres — ${tracks.size} piste(s)")
+            .setItems(labels.toTypedArray()) { _, w -> actions[w]() }
+            .setNegativeButton("Fermer", null).show()
+    }
+
+    private fun searchSubs(ch: Channel) {
+        val S = com.elarbi.omniiptv.data.Subtitles
+        if (!S.configured) { SubtitleUi.configure(this) { searchSubs(ch) }; return }
+        val (title, year, ep) = S.parseTitle(if (ch.key.contains("|E") && ch.group.isNotBlank() && !ch.name.contains(ch.group, true)) "${ch.group} ${ch.name}" else ch.name)
+        val e = android.widget.EditText(this).apply {
+            setText(listOfNotNull(title, ep?.let { "S%02dE%02d".format(it.first, it.second) }, year?.toString()).joinToString(" "))
+            isSingleLine = true
+            setTextColor(android.graphics.Color.WHITE)
+        }
+        AlertDialog.Builder(this).setTitle("Rechercher des sous-titres").setView(e)
+            .setPositiveButton("Rechercher") { _, _ ->
+                val q = S.parseTitle(e.text.toString())
+                Ui.toast(this, "Recherche sur OpenSubtitles…")
+                lifecycleScope.launch {
+                    val res = withContext(Dispatchers.IO) { runCatching { S.search(q.first, q.second, q.third) } }
+                    if (isFinishing || closing) return@launch
+                    res.onSuccess { list -> showSubResults(ch, list, q.first) }
+                        .onFailure { err -> AlertDialog.Builder(this@PlayerActivity).setTitle("Sous-titres").setMessage(err.message)
+                            .setPositiveButton("OK", null).setNeutralButton("Réglages") { _, _ -> SubtitleUi.configure(this@PlayerActivity) }.show() }
+                }
+            }
+            .setNeutralButton("Réglages") { _, _ -> SubtitleUi.configure(this) }
+            .setNegativeButton("Annuler", null).show()
+    }
+
+    private fun showSubResults(ch: Channel, found: List<com.elarbi.omniiptv.data.Subtitles.Found>, q: String) {
+        if (found.isEmpty()) {
+            Ui.toast(this, "Aucun sous-titre trouvé pour « $q » (essayez le titre original, souvent en anglais).")
+            return
+        }
+        val items = found.take(60)
+        val labels = items.map { f ->
+            "${langName(f.lang) ?: f.lang} · ${f.release.take(70)}" + (if (f.hearingImpaired) " · malentendants" else "") + " · ⬇${f.downloads}"
+        }
+        AlertDialog.Builder(this).setTitle("Sous-titres pour « $q »")
+            .setItems(labels.toTypedArray()) { _, w ->
+                val f = items[w]
+                Ui.toast(this, "Téléchargement…")
+                lifecycleScope.launch {
+                    val res = withContext(Dispatchers.IO) { runCatching { com.elarbi.omniiptv.data.Subtitles.download(applicationContext, f) } }
+                    if (isFinishing || closing) return@launch
+                    res.onSuccess { (file, left) ->
+                        addSubtitle(ch, file, f.lang, "OpenSubtitles")
+                        if (left != null) Ui.toast(this@PlayerActivity, "Sous-titres chargés — encore $left téléchargement(s) aujourd'hui")
+                    }.onFailure { err -> AlertDialog.Builder(this@PlayerActivity).setTitle("Sous-titres").setMessage(err.message).setPositiveButton("OK", null).show() }
+                }
+            }
+            .setNegativeButton("Fermer", null).show()
+    }
+
+    private fun subsFromLink(ch: Channel) {
+        val e = android.widget.EditText(this).apply {
+            hint = "https://…/film.fr.srt"
+            isSingleLine = true
+            setTextColor(android.graphics.Color.WHITE)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        }
+        AlertDialog.Builder(this).setTitle("Sous-titres depuis un lien").setView(e)
+            .setPositiveButton("Charger") { _, _ ->
+                val u = e.text.toString().trim().let { if (it.contains("://")) it else "https://$it" }
+                lifecycleScope.launch {
+                    val res = withContext(Dispatchers.IO) { runCatching { com.elarbi.omniiptv.data.Subtitles.fromLink(applicationContext, u) } }
+                    if (isFinishing || closing) return@launch
+                    res.onSuccess { file ->
+                        val lang = Regex("[._-](fr|ar|en|es|de|it|pt|tr|nl)[._-]", RegexOption.IGNORE_CASE).find(file.name)?.groupValues?.get(1)?.lowercase() ?: ""
+                        addSubtitle(ch, file, lang, "Lien")
+                    }.onFailure { err -> Ui.toast(this@PlayerActivity, "Échec : ${err.message}") }
+                }
+            }
+            .setNegativeButton("Annuler", null).show()
+    }
+
+    /** Ajoute un fichier de sous-titres et relance la lecture au même endroit, sous-titres activés. */
+    private fun addSubtitle(ch: Channel, file: java.io.File, lang: String, origin: String) {
+        val label = "$origin · ${langName(lang) ?: lang.ifBlank { "?" }} · ${file.nameWithoutExtension.take(30)}"
+        val cfg = androidx.media3.common.MediaItem.SubtitleConfiguration.Builder(android.net.Uri.fromFile(file))
+            .setMimeType(com.elarbi.omniiptv.data.Subtitles.mimeOf(file))
+            .setLanguage(lang.ifBlank { null })
+            .setLabel(label)
+            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+            .build()
+        extSubs.getOrPut(ch.key) { mutableListOf() }.add(0, cfg)
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setPreferredTextLanguage(lang.ifBlank { null })
+            .build()
+        pendingSeek = if (ch.isVod) player.currentPosition.coerceAtLeast(0) else 0L
+        styleSubtitles()
+        playCurrent()
+        Ui.toast(this, "💬 Sous-titres : $label")
+    }
+
     private fun audioMenu() {
         val ch = list.getOrNull(index) ?: return
         val tracks = audioTracks()
@@ -1107,6 +1293,7 @@ class PlayerActivity : FragmentActivity() {
         findViewById<View>(R.id.mp_fav).setOnClickListener { toggleFav() }
         findViewById<View>(R.id.mp_quality).setOnClickListener { trackMenu(C.TRACK_TYPE_VIDEO) }
         findViewById<View>(R.id.mp_options).setOnClickListener { options() }
+        findViewById<View>(R.id.mp_subs).setOnClickListener { subtitleMenu() }
         findViewById<View>(R.id.mp_full).setOnClickListener { toggleFullscreen() }
         findViewById<View>(R.id.mp_pip).setOnClickListener { enterPip() }
         findViewById<View>(R.id.mp_prev).setOnClickListener { swipeZap(-1) }
@@ -1316,6 +1503,7 @@ class PlayerActivity : FragmentActivity() {
             KeyEvent.KEYCODE_LAST_CHANNEL -> { if (previousIndex in list.indices) goTo(previousIndex); return true }
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SETTINGS -> { options(); return true }
             KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK, KeyEvent.KEYCODE_PROG_YELLOW -> { audioMenu(); return true }
+            KeyEvent.KEYCODE_CAPTIONS, KeyEvent.KEYCODE_PROG_BLUE -> { subtitleMenu(); return true }
             KeyEvent.KEYCODE_PROG_RED, KeyEvent.KEYCODE_BOOKMARK -> { toggleFav(); return true }
             KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_GUIDE -> { list.getOrNull(index)?.let { showInfo(it, null) }; return true }
             KeyEvent.KEYCODE_PROG_GREEN -> {

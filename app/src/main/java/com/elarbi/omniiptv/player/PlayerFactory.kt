@@ -96,7 +96,8 @@ object PlayerFactory {
 
     fun play(
         ctx: Context, player: ExoPlayer, url: String, userAgent: String,
-        referer: String = "", forceHls: Boolean = false, headers: Map<String, String> = emptyMap()
+        referer: String = "", forceHls: Boolean = false, headers: Map<String, String> = emptyMap(),
+        subtitles: List<MediaItem.SubtitleConfiguration> = emptyList()
     ) {
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent(userAgent)
@@ -125,6 +126,8 @@ object PlayerFactory {
         val builder = MediaItem.Builder().setUri(url)
             .setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(buffer(ctx).liveOffset).build())
         if (mime != null) builder.setMimeType(mime)
+        // Sous-titres ajoutés par l'utilisateur (OpenSubtitles, lien) : fichiers locaux lus avec la vidéo.
+        if (subtitles.isNotEmpty()) builder.setSubtitleConfigurations(subtitles)
         // Nouvel essai automatique sur les erreurs passagères (segment manquant, serveur saturé).
         val source = DefaultMediaSourceFactory(dataSource, extractors)
             .setLoadErrorHandlingPolicy(androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(6))
