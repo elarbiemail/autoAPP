@@ -57,8 +57,8 @@ object Subtitles {
         var t = raw
         val ep = Regex("(?i)\\bS(\\d{1,2})\\s*E(\\d{1,3})\\b").find(t)?.let { it.groupValues[1].toInt() to it.groupValues[2].toInt() }
             ?: Regex("(?i)\\b(\\d{1,2})x(\\d{1,3})\\b").find(t)?.let { it.groupValues[1].toInt() to it.groupValues[2].toInt() }
-            ?: Regex("(?i)saison\\s*(\\d{1,2}).{0,12}?[ée]pisode\\s*(\\d{1,3})").find(t)?.let { it.groupValues[1].toInt() to it.groupValues[2].toInt() }
-        val year = Regex("[(\\[ ](19[3-9]\\d|20[0-4]\\d)[)\\] ]?").find("$t ")?.groupValues?.get(1)?.toIntOrNull()
+            ?: Regex("(?i)saison\\s*(\\d{1,2}).{0,12}?[éeÉE]pisode\\s*(\\d{1,3})").find(t)?.let { it.groupValues[1].toInt() to it.groupValues[2].toInt() }
+        val year = Regex("[(\\[ ._](19[3-9]\\d|20[0-4]\\d)(?![0-9])").find(" $t ")?.groupValues?.get(1)?.toIntOrNull()
         t = t.replace(Regex("^\\s*[A-Z]{2,4}\\s*[|:\\-–]\\s*"), "")          // « FR | », « AR: »
             .replace(Regex("(?i)\\bS\\d{1,2}\\s*E\\d{1,3}.*$"), "")
             .replace(Regex("(?i)\\b\\d{1,2}x\\d{1,3}.*$"), "")
@@ -67,7 +67,7 @@ object Subtitles {
             .replace(Regex("(?i)\\b(19[3-9]\\d|20[0-4]\\d)\\b"), " ")
             .replace(Regex("(?i)\\b(4k|uhd|fhd|hd|sd|1080p|720p|2160p|x264|x265|hevc|multi|vostfr|vf|vo|vff|truefrench|french|arabic|web-?dl|bluray|webrip)\\b"), " ")
             .replace(Regex("[._]+"), " ")
-            .replace(Regex("\\s+"), " ").trim().trim('-', '|', ':')
+            .replace(Regex("\\s+"), " ").trim { it.isWhitespace() || it in "-|:–" }
         return Triple(t.ifBlank { raw.trim() }, year, ep)
     }
 
