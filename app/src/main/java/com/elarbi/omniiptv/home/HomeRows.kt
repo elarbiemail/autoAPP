@@ -100,6 +100,20 @@ object HomeRows {
         HomeScreen.deleteChannel(ctx, id)
     }
 
+    /** Regroupement des rangées non affichées dans la première : auto (selon le téléviseur), on, off. */
+    fun mergeMode(ctx: Context): String = prefs(ctx).getString("merge", "auto") ?: "auto"
+    fun setMergeMode(ctx: Context, v: String) = prefs(ctx).edit().putString("merge", v).apply()
+
+    /** Contenu de secours de la première rangée (une rangée vide n'est pas affichée par le téléviseur). */
+    fun fallback(max: Int): List<Channel> {
+        val fav = FavLists.lists().flatMap { FavLists.items(it.id) }
+        val l = if (fav.isNotEmpty()) fav else {
+            val sid = Repo.activeSourceId ?: return emptyList()
+            try { Edits.view(sid).asSequence().filter { !it.isVod }.take(max * 2).toList() } catch (e: Throwable) { emptyList() }
+        }
+        return l.filter { !Prefs.isLocked(it) && !Prefs.isHiddenAdult(it) }.distinctBy { it.key }.take(max)
+    }
+
     /** Éléments d'une rangée (jamais toute une grosse liste : seulement ce qui est déjà en mémoire ou petit). */
     fun items(r: Row): List<Channel> {
         val list: List<Channel> = when (r.kind) {
@@ -116,7 +130,7 @@ object HomeRows {
             }
             else -> {
                 val resume = Library.resume.values.toList()
-                val fav = Repo.favorites.values.map { Edits.apply(it) }
+                val fav = Repo.favorites.values.map { Edits.apply(it) } + FavLists.lists().flatMap { FavLists.items(it.id) }
                 val watch = Library.watchlist.values.toList()
                 var all = (resume.take(10) + fav + watch).distinctBy { it.key }
                 if (all.size < 6) all = (all + Repo.recents).distinctBy { it.key }

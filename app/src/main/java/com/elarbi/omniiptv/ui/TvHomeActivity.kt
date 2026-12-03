@@ -129,7 +129,7 @@ open class TvHomeActivity : FragmentActivity() {
 
     private val tunerPermission = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
-    ) { _ -> AppActions.loadTuner(this) }
+    ) { _ -> AppActions.loadTuner(this) { invalidate() } }
 
     // ======================================================================
     // Cadre : barre latérale, barre du haut, contenu
@@ -258,6 +258,17 @@ open class TvHomeActivity : FragmentActivity() {
                 .setMessage("Omni IPTV s'est arrêtée plusieurs fois de suite alors qu'elle servait d'écran d'accueil : par sécurité, " +
                     "le lanceur d'origine a repris la main.\n\nVous pouvez la remettre dans Réglages > Lanceur du téléviseur.")
                 .setPositiveButton("OK", null).show()
+            return
+        }
+        // Téléviseur avec tuner (TNT, satellite, câble) : ses chaînes rejoignent Omni IPTV en un clic.
+        if (!Launcher.askedTuner && Repo.sources.none { it.id == TunerSource.ID } &&
+            TunerSource.inputs(this).any { it.kind.startsWith("Antenne") }) {
+            Launcher.askedTuner = true
+            AlertDialog.Builder(this).setTitle("Chaînes TNT / satellite du téléviseur")
+                .setMessage("Ce téléviseur a un tuner. Ajouter ses chaînes (TNT, satellite, câble) à Omni IPTV, " +
+                    "avec vos autres chaînes : Direct, listes de favoris, guide ?")
+                .setPositiveButton("Ajouter") { _, _ -> importTuner() }
+                .setNegativeButton("Plus tard", null).show()
             return
         }
         // Écran d'accueil demandé mais refusé par le téléviseur (lanceur imposé) : on propose la touche Accueil.
@@ -930,6 +941,7 @@ open class TvHomeActivity : FragmentActivity() {
         r.addView(Ui.button(this@TvHomeActivity, "🔑 Compte Xtream", false) { addSource(SourceType.XTREAM) })
         r.addView(Ui.button(this@TvHomeActivity, "📄 Liste M3U", false) { addSource(SourceType.M3U) })
         r.addView(Ui.button(this@TvHomeActivity, "📋 Par lots", false) { startActivity(Intent(this@TvHomeActivity, BatchImportActivity::class.java)) })
+        r.addView(Ui.button(this@TvHomeActivity, "📺 TNT / satellite", false) { importTuner() })
         r.addView(Ui.button(this@TvHomeActivity, "📲 Depuis le téléphone", false) { receiveFromPhone() })
         r.addView(Ui.button(this@TvHomeActivity, "Plus…", false) { addSourceDialog() })
         addView(r)
@@ -1549,6 +1561,7 @@ open class TvHomeActivity : FragmentActivity() {
     private fun buildSources(): View {
         chip("＋ Ajouter une source", false) { addSourceDialog() }
         chip("📋 Ajouter par lots", false) { startActivity(Intent(this, BatchImportActivity::class.java)) }
+        chip(if (Repo.sources.any { it.id == TunerSource.ID }) "📺 Actualiser TNT / satellite" else "📺 Chaînes TNT / satellite", false) { importTuner() }
         chip("📲 Recevoir du téléphone", false) { receiveFromPhone() }
         chip("↻ Tout actualiser", false) { refreshAll(onlyShown = false) }
         chip("♻ Libérer de l'espace", false) { freeSpace() }
@@ -1673,9 +1686,7 @@ open class TvHomeActivity : FragmentActivity() {
             "📋 Plusieurs sources à la fois (par lots, avec vérification)" to { startActivity(Intent(this, BatchImportActivity::class.java)) },
             "📲 Depuis le téléphone (sans taper les adresses)" to { receiveFromPhone() },
             "▶ Chaînes YouTube Live" to { startActivity(Intent(this, YoutubeActivity::class.java)) },
-            "📺 Chaînes du téléviseur (TNT, satellite, câble)" to {
-                AppActions.run(this, MainFragment.A_TUNER) { tunerPermission.launch(TunerSource.permissions) }
-            },
+            "📺 Chaînes du téléviseur (TNT, satellite, câble)" to { importTuner() },
             "📦 Dépôts (listes en un clic)" to { startActivity(Intent(this, ReposActivity::class.java)) },
             "🌐 Listes gratuites et légales" to { startActivity(Intent(this, FreeSearchActivity::class.java)) }
         )
@@ -1688,6 +1699,9 @@ open class TvHomeActivity : FragmentActivity() {
             if (fresh.isNotEmpty()) refreshSources(fresh) else invalidate()
         }
     }
+
+    /** Chaînes du tuner du téléviseur (TNT, satellite, câble) : ajout ou actualisation. */
+    private fun importTuner() = AppActions.run(this, MainFragment.A_TUNER) { tunerPermission.launch(TunerSource.permissions) }
 
     private fun addSource(t: SourceType) =
         startActivity(Intent(this, AddSourceActivity::class.java).putExtra("type", t.name))
@@ -1743,7 +1757,15 @@ open class TvHomeActivity : FragmentActivity() {
         val opts = ArrayList<Pair<String, () -> Unit>>()
         opts += (if (ch.isSeries) "▶ Ouvrir la série" else "▶ Lire") to { play(ch, list) }
         val inLists = FavLists.containing(ch.key)
-        opts += "★ Listes de favoris…" + (if (inLists.isNotEmpty()) "  (${inLists.joinToString { it.name }})" else "") to { favDialog(ch) }
+        // Ajout rapide dans la dernière liste utilisée : on reste sur place pour enchaîner les ajouts.
+        val target = favTarget()
+        val inTarget = FavLists.contains(target, ch.key)
+        if (favListId != target) opts += (if (inTarget) "☆ Retirer de « ${FavLists.name(target)} »" else "★ Ajouter à « ${FavLists.name(target)} »") to {
+            if (inTarget) FavLists.remove(target, ch.key) else FavLists.add(target, listOf(ch))
+            Ui.toast(this, if (inTarget) "Retiré de « ${FavLists.name(target)} »" else "« ${ch.name} » ajouté à « ${FavLists.name(target)} »")
+            favChanged(favListId)
+        }
+        opts += "★ Listes de favoris…" + (if (inLists.isNotEmpty()) "  (${inLists.joinToString { it.name }})" else "") to { favDialog(ch, favListId) }
         if (favListId != null) {
             opts += "↑ Monter dans la liste" to { FavLists.move(favListId, ch.key, -1); invalidate() }
             opts += "↓ Descendre dans la liste" to { FavLists.move(favListId, ch.key, 1); invalidate() }
@@ -1764,8 +1786,36 @@ open class TvHomeActivity : FragmentActivity() {
         menu(ch.name, opts)
     }
 
+    /** Liste de favoris de l'ajout rapide : la dernière choisie. */
+    private fun favTarget(): String {
+        val id = getSharedPreferences("omni_ui", MODE_PRIVATE).getString("favTarget", null)
+        return if (id != null && FavLists.lists().any { it.id == id }) id else FavLists.DEFAULT
+    }
+
+    private fun setFavTarget(id: String) = getSharedPreferences("omni_ui", MODE_PRIVATE).edit().putString("favTarget", id).apply()
+
+    /**
+     * Après un ajout / retrait de favori : on met à jour les étoiles sans reconstruire l'écran, pour rester
+     * sur la même chaîne et la même catégorie (enchaîner les ajouts). Seule la liste affichée elle-même
+     * (section Mes listes) est reconstruite.
+     */
+    private fun favChanged(shownList: String?) {
+        HomeSyncWorker.runNow(this)
+        if (shownList != null || sec == Sec.FAV) { invalidate(); return }
+        Repo.bump()
+        builtVersion = Repo.version
+        fun walk(v: View) {
+            when (v) {
+                is android.widget.AdapterView<*> -> (v.adapter as? android.widget.BaseAdapter)?.notifyDataSetChanged()
+                is RecyclerView -> v.adapter?.notifyDataSetChanged()
+                is ViewGroup -> for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+        }
+        walk(content)
+    }
+
     /** Cocher les listes de favoris qui contiennent l'élément, ou en créer une. */
-    private fun favDialog(ch: Channel) {
+    private fun favDialog(ch: Channel, shownList: String? = null) {
         val lists = FavLists.lists()
         val checked = BooleanArray(lists.size) { FavLists.contains(lists[it].id, ch.key) }
         AlertDialog.Builder(this).setTitle("« ${ch.name} » dans les listes")
@@ -1773,15 +1823,15 @@ open class TvHomeActivity : FragmentActivity() {
             .setPositiveButton("Enregistrer") { _, _ ->
                 lists.forEachIndexed { i, l ->
                     val has = FavLists.contains(l.id, ch.key)
-                    if (checked[i] && !has) FavLists.add(l.id, listOf(ch))
+                    if (checked[i] && !has) { FavLists.add(l.id, listOf(ch)); setFavTarget(l.id) }
                     if (!checked[i] && has) FavLists.remove(l.id, ch.key)
                 }
-                HomeSyncWorker.runNow(this); invalidate()
+                favChanged(shownList)
             }
             .setNeutralButton("＋ Nouvelle liste") { _, _ ->
                 askText("Nouvelle liste de favoris", "") { n ->
-                    val l = FavLists.create(n); FavLists.add(l.id, listOf(ch))
-                    Ui.toast(this, "« ${ch.name} » ajouté à « ${l.name} »"); invalidate()
+                    val l = FavLists.create(n); FavLists.add(l.id, listOf(ch)); setFavTarget(l.id)
+                    Ui.toast(this, "« ${ch.name} » ajouté à « ${l.name} »"); favChanged(shownList)
                 }
             }
             .setNegativeButton("Annuler", null).show()
@@ -1791,8 +1841,8 @@ open class TvHomeActivity : FragmentActivity() {
         val lists = FavLists.lists()
         AlertDialog.Builder(this).setTitle(title)
             .setItems((lists.map { "★ ${it.name}" } + "＋ Nouvelle liste…").toTypedArray()) { _, w ->
-                if (w == lists.size) askText("Nouvelle liste de favoris", "") { n -> done(FavLists.create(n).id); invalidate() }
-                else { done(lists[w].id); invalidate() }
+                if (w == lists.size) askText("Nouvelle liste de favoris", "") { n -> val id = FavLists.create(n).id; done(id); setFavTarget(id); favChanged(null) }
+                else { done(lists[w].id); setFavTarget(lists[w].id); favChanged(null) }
             }.setNegativeButton("Annuler", null).show()
     }
 

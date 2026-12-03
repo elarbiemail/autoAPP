@@ -169,22 +169,64 @@ object HomeScreen {
         return n
     }
 
-    /** Met à jour toutes les rangées configurées (Réglages > Écran d'accueil du TV). */
+    /** La rangée est-elle affichée par le téléviseur (acceptée sur l'accueil) ? null = inconnu. */
+    fun isBrowsable(ctx: Context, slot: String): Boolean? {
+        if (!supported) return null
+        val id = prefs(ctx).getLong(slot, -1L)
+        if (id <= 0) return false
+        return try {
+            ctx.contentResolver.query(TvContractCompat.buildChannelUri(id), arrayOf(TvContractCompat.Channels.COLUMN_BROWSABLE), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getInt(0) == 1 else false }
+        } catch (e: Exception) { null }
+    }
+
+    /** Nombre d'éléments publiés dans la première rangée lors de la dernière mise à jour. */
+    fun firstCount(ctx: Context) = prefs(ctx).getInt("firstCount", -1)
+
+    /** Rangées regroupées dans la première (non affichées par le téléviseur). */
+    fun mergedRows(ctx: Context): Set<String> = (prefs(ctx).getString("mergedRows", "") ?: "").split(',').filter { it.isNotBlank() }.toSet()
+
+    /**
+     * Met à jour toutes les rangées configurées (Réglages > Écran d'accueil du TV).
+     * Google TV n'affiche qu'une rangée par application (la première) : le contenu des rangées que le
+     * téléviseur n'affiche pas y est regroupé. Une rangée vide étant masquée par le téléviseur, la première
+     * reçoit au besoin des chaînes de la source affichée.
+     */
     fun sync(ctx: Context) {
         if (!supported || disabled(ctx)) return
         val cr = ctx.contentResolver
         try { Posters.cleanup(ctx) } catch (_: Exception) {}
-        HomeRows.rows(ctx).forEachIndexed { n, row ->
-            if (!row.enabled) { deleteChannel(ctx, row.id); return@forEachIndexed }
-            val id = ensureChannel(ctx, row.id, row.name, n == 0) ?: return@forEachIndexed
+        val all = HomeRows.rows(ctx)
+        all.filter { !it.enabled }.forEach { deleteChannel(ctx, it.id) }
+        val rows = all.filter { it.enabled }
+        if (rows.isEmpty()) return
+        val ids = rows.mapIndexed { n, r -> ensureChannel(ctx, r.id, r.name, n == 0) }
+        val itemsOf = rows.map { r -> try { HomeRows.items(r) } catch (e: Throwable) { emptyList() } }
+        val mode = HomeRows.mergeMode(ctx)
+        val merged = rows.indices.drop(1).filter { i ->
+            when (mode) {
+                "on" -> true
+                "off" -> false
+                else -> isBrowsable(ctx, rows[i].id) != true
+            }
+        }
+        var first = itemsOf[0]
+        if (merged.isNotEmpty()) first = (first + merged.flatMap { itemsOf[it] }).distinctBy { it.key }.take(maxOf(rows[0].max, 60))
+        if (first.isEmpty()) first = try { HomeRows.fallback(rows[0].max) } catch (e: Throwable) { emptyList() }
+        rows.forEachIndexed { n, row ->
+            val id = ids[n] ?: return@forEachIndexed
+            val list = if (n == 0) first else itemsOf[n]
             try {
                 cr.delete(TvContractCompat.buildPreviewProgramsUriForChannel(id), null, null)
-                HomeRows.items(row).forEachIndexed { i, ch ->
+                list.forEachIndexed { i, ch ->
                     try { cr.insert(TvContractCompat.PreviewPrograms.CONTENT_URI, program(ctx, id, ch, 1000 - i, row.style).toContentValues()) } catch (_: Exception) {}
                 }
             } catch (_: Exception) {
             }
         }
+        // La première rangée doit être visible : nouvelle demande si le téléviseur ne l'affiche pas.
+        if (isBrowsable(ctx, rows[0].id) == false) ids[0]?.let { try { TvContractCompat.requestChannelBrowsable(ctx, it) } catch (_: Exception) {} }
+        prefs(ctx).edit().putInt("firstCount", first.size).putString("mergedRows", merged.joinToString(",") { rows[it].id }).apply()
     }
 
     /** Ajoute la chaîne (ou le film / l'épisode avec sa progression) à « Continuer à regarder ». */

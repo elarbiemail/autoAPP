@@ -406,13 +406,29 @@ class SettingsActivity : FragmentActivity() {
     }
 
     private fun homeScreen() {
-        note("Rangées d'Omni IPTV sur l'accueil Google TV : nom, contenu, nombre d'éléments et présentation au choix. " +
-            "L'ordre des rangées sur l'accueil se règle aussi dans le téléviseur (Accueil > Personnaliser les chaînes).")
-        for (r in com.elarbi.omniiptv.home.HomeRows.rows(this)) {
+        val HS = com.elarbi.omniiptv.home.HomeScreen
+        val HR = com.elarbi.omniiptv.home.HomeRows
+        note("Rangées d'Omni IPTV sur l'accueil du téléviseur. Google TV n'affiche qu'une rangée par application " +
+            "(dans « Vos applications », Omni IPTV doit être parmi les premières) : le contenu des autres rangées est alors " +
+            "regroupé dans la première. Sur Android TV classique, chaque rangée peut être affichée séparément.")
+        val merged = HS.mergedRows(this)
+        val rows = HR.rows(this)
+        for ((n, r) in rows.withIndex()) {
+            val state = when {
+                !r.enabled -> "désactivée"
+                n == 0 -> "rangée principale" + HS.firstCount(this).let { c -> if (c >= 0) " ($c éléments publiés)" else "" } +
+                    if (HS.isBrowsable(this, r.id) == false) " — pas encore affichée par le téléviseur" else ""
+                r.id in merged -> "regroupée dans « ${rows.first().name} » (le téléviseur ne l'affiche pas)"
+                HS.isBrowsable(this, r.id) == true -> "affichée sur l'accueil"
+                else -> "en attente d'affichage"
+            }
             row((if (r.enabled) "✅  " else "⬜  ") + r.name,
-                "${com.elarbi.omniiptv.home.HomeRows.kindLabel(r)}  •  ${r.max} éléments  •  " +
-                    if (r.style == "channel") "nom et logo de la chaîne" else "programme en cours") { homeRowMenu(r) }
+                "${HR.kindLabel(r)}  •  ${r.max} éléments  •  $state") { homeRowMenu(r) }
         }
+        choice("Rangées non affichées par le téléviseur", listOf(
+            "auto" to "Regroupées dans la première (automatique)", "on" to "Toujours tout regrouper dans la première",
+            "off" to "Jamais (chaque rangée séparée)"
+        ), HR.mergeMode(this)) { HR.setMergeMode(this, it); syncHome() }
         link("＋ Ajouter une rangée sur l'accueil") {
             chooseHomeContent { kind, arg, name ->
                 val r = com.elarbi.omniiptv.home.HomeRows.add(this, kind, arg, name)

@@ -137,6 +137,11 @@ object Launcher {
     fun showOnHome(ctx: Context): Boolean = prefs.getBoolean("showApps", isEnabled(ctx) || keyMode(ctx))
     fun setShowOnHome(on: Boolean) = prefs.edit().putBoolean("showApps", on).apply()
 
+    /** Proposition d'importer les chaînes TNT / satellite du téléviseur déjà faite. */
+    var askedTuner: Boolean
+        get() = prefs.getBoolean("askedTuner", false)
+        set(v) = prefs.edit().putBoolean("askedTuner", v).apply()
+
     /** Proposition « configuration automatique » déjà faite. */
     var askedAuto: Boolean
         get() = prefs.getBoolean("askedAuto", false)

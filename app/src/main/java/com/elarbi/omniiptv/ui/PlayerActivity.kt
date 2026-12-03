@@ -777,7 +777,10 @@ class PlayerActivity : FragmentActivity() {
             player.stop()
             startActivity(Intent(this, DiagnosticActivity::class.java).putExtra("mode", "stream").putExtra("key", ch.key))
         }
-        items += (if (Repo.isFavorite(ch.key)) "Retirer des favoris" else "Ajouter aux favoris") to { toggleFav() }
+        com.elarbi.omniiptv.data.FavLists.let { F ->
+            val t = favTarget()
+            items += (if (F.contains(t, ch.key)) "Retirer de « ${F.name(t)} »" else "Ajouter à « ${F.name(t)} »") to { toggleFav() }
+        }
         items += (if (Library.isWatch(ch.key)) "Retirer de « À regarder »" else "Ajouter à « À regarder »") to {
             Ui.toast(this, if (Library.toggleWatch(ch)) "Ajouté à « À regarder »" else "Retiré de « À regarder »")
         }
@@ -1163,10 +1166,19 @@ class PlayerActivity : FragmentActivity() {
         goTo((index + delta + list.size) % list.size)
     }
 
+    /** Liste de favoris de l'ajout rapide (la dernière choisie dans l'accueil). */
+    private fun favTarget(): String {
+        val id = getSharedPreferences("omni_ui", MODE_PRIVATE).getString("favTarget", null)
+        return if (id != null && com.elarbi.omniiptv.data.FavLists.lists().any { it.id == id }) id else com.elarbi.omniiptv.data.FavLists.DEFAULT
+    }
+
     private fun toggleFav() {
         val ch = list.getOrNull(index) ?: return
-        val added = Repo.toggleFavorite(ch)
-        Ui.toast(this, if (added) "Ajoutée aux favoris" else "Retirée des favoris")
+        val F = com.elarbi.omniiptv.data.FavLists
+        val target = favTarget()
+        val added = !F.contains(target, ch.key)
+        if (added) F.add(target, listOf(ch)) else F.remove(target, ch.key)
+        Ui.toast(this, if (added) "Ajoutée à « ${F.name(target)} »" else "Retirée de « ${F.name(target)} »")
         showInfo(ch, null)
         rowAdapter.notifyDataSetChanged()
         HomeSyncWorker.runNow(this)

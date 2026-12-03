@@ -143,7 +143,7 @@ object AppActions {
         }
     }
 
-    fun loadTuner(a: FragmentActivity) {
+    fun loadTuner(a: FragmentActivity, done: () -> Unit = {}) {
         TunerSource.ensureSource()
         Repo.activeSourceId = TunerSource.ID
         a.lifecycleScope.launch {
@@ -151,6 +151,7 @@ object AppActions {
                 val n = Repo.refresh(TunerSource.source())
                 Ui.toast(a, "$n chaînes du téléviseur ajoutées (TNT / satellite / câble)")
                 HomeSyncWorker.runNow(a)
+                done()
             } catch (e: Exception) {
                 AlertDialog.Builder(a).setTitle("Chaînes du téléviseur")
                     .setMessage((e.message ?: "Erreur") + "\n\nFonction réservée aux téléviseurs équipés d'un tuner.")
