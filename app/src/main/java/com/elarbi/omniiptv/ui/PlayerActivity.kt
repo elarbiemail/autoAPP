@@ -233,16 +233,36 @@ class PlayerActivity : FragmentActivity() {
         setupPanel()
         sideList.setOnItemClickListener { _, _, pos, _ ->
             when {
+                sideLists -> sideListEntries.getOrNull(pos)?.second?.invoke()
                 sideGroups -> pickSideGroup(pos)
                 sideItems === list -> { side.visibility = View.GONE; goTo(pos) }
                 else -> playFromOtherCategory(pos)
             }
         }
-        // Touche gauche dans la liste : chaînes → catégories → fermeture.
+        // Touche gauche : chaînes → catégories de la source → listes et sources → fermeture.
+        // Touche droite : retour au niveau précédent (vers les chaînes).
         sideList.setOnKeyListener { _, code, ev ->
-            if (code != KeyEvent.KEYCODE_DPAD_LEFT || ev.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
-            if (sideGroups) { side.visibility = View.GONE; playerView.requestFocus() } else showSideGroups()
-            true
+            if (ev.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            when (code) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    when {
+                        sideLists -> { side.visibility = View.GONE; playerView.requestFocus() }
+                        sideGroups -> showSideLists()
+                        sideOrigin.startsWith("src:") || sideOrigin.isEmpty() -> showSideGroups(sideSource)
+                        else -> showSideLists()
+                    }
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    when {
+                        sideLists -> { if (sideSource != null) showSideGroups(sideSource) else openSide() }
+                        sideGroups -> openSide()
+                        else -> return@setOnKeyListener false
+                    }
+                    true
+                }
+                else -> false
+            }
         }
         start(intent)
         applyLayout()
@@ -301,6 +321,8 @@ class PlayerActivity : FragmentActivity() {
 
     private fun playCurrent() {
         val ch = list.getOrNull(index) ?: return
+        try { resumeDialog?.dismiss() } catch (_: Throwable) {}
+        resumeDialog = null
         if (Prefs.isLocked(ch)) {
             player.stop()
             showInfo(ch, "Chaîne verrouillée (contrôle parental).")
@@ -365,10 +387,7 @@ class PlayerActivity : FragmentActivity() {
                 if (seekTo > 0) player.seekTo(seekTo)
                 else if (ch.isVod) {
                     val pos = Library.position(ch.key)
-                    if (pos != null && pos > 0) {
-                        player.seekTo(pos)
-                        tStatus.text = "Reprise à ${clock(pos)} — → Options > « Recommencer » pour revenir au début"
-                    }
+                    if (pos != null && pos > 0) askResume(ch, pos)
                 }
             } catch (e: YouTube.EmbedRequired) {
                 openEmbed(ch, e.videoId)
@@ -650,9 +669,39 @@ class PlayerActivity : FragmentActivity() {
         }
     }
 
+    /** Série en cours (écran des épisodes) : sert à compter les épisodes vus. */
+    private val seriesKey: String? by lazy { intent?.getStringExtra("series") }
+
+    private var resumeDialog: android.app.AlertDialog? = null
+
+    /** Lecture interrompue : choix entre continuer et recommencer (lecture en pause pendant le choix). */
+    private fun askResume(ch: Channel, pos: Long) {
+        player.seekTo(pos)
+        player.playWhenReady = false
+        resumeDialog?.dismiss()
+        val pct = Library.progress(ch.key)
+        val dlg = android.app.AlertDialog.Builder(this)
+            .setTitle(ch.name)
+            .setMessage("Lecture interrompue à ${clock(pos)}" + (pct?.let { " (vu à $it %)" } ?: "") + ".")
+            .setPositiveButton("▶ Continuer à ${clock(pos)}") { _, _ -> player.playWhenReady = true }
+            .setNegativeButton("⏮ Recommencer depuis le début") { _, _ ->
+                Library.restart(ch.key)
+                player.seekTo(0)
+                player.playWhenReady = true
+            }
+            // Retour : on continue là où l'on s'était arrêté.
+            .setOnCancelListener { player.playWhenReady = true }
+            .create()
+        resumeDialog = dlg
+        if (closing || isFinishing) return
+        dlg.show()
+        dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.requestFocus()
+    }
+
     private fun onEnded() {
         val ch = list.getOrNull(index) ?: return
         if (!ch.isVod) return
+        Library.setWatched(ch, true, seriesKey)
         Library.finish(ch)
         lifecycleScope.launch(Dispatchers.IO) { HomeScreen.removeWatchNext(applicationContext, ch.key) }
         if (index + 1 < list.size && list[index + 1].isVod) {
@@ -672,7 +721,7 @@ class PlayerActivity : FragmentActivity() {
         val clock = if (Prefs.showClock) "${Ui.hm(System.currentTimeMillis())}  •  " else ""
         tSub.text = clock + marks + ch.group
         if (ch.isVod) {
-            tNow.text = Library.progress(ch.key)?.let { "Déjà vu : $it %" } ?: ""
+            tNow.text = Library.progress(ch.key)?.let { "Déjà vu : $it %" } ?: if (Library.isWatched(ch.key)) "✓ Déjà vu en entier" else ""
             tNext.text = list.getOrNull(index + 1)?.takeIf { it.isVod }?.let { "Suivant : ${it.name}" } ?: ""
             progress.visibility = View.GONE
         } else {
@@ -801,6 +850,7 @@ class PlayerActivity : FragmentActivity() {
         if (ch.isVod) items += "Recommencer depuis le début" to { Library.restart(ch.key); player.seekTo(0) }
         if (previousIndex in list.indices) items += "Chaîne précédente : ${list[previousIndex].name}" to { goTo(previousIndex) }
         items += "Liste des chaînes" to { openSide() }
+        items += "📋 Changer de liste (favoris, récentes, sources…)" to { openSide(); showSideLists() }
         items += "⚙ Réglages de l'application" to { startActivity(Intent(this, SettingsActivity::class.java)) }
         val left = if (sleepAt > System.currentTimeMillis()) " (reste ${(sleepAt - System.currentTimeMillis()) / 60000 + 1} min)" else ""
         items += "Minuterie de mise en veille$left" to { sleepMenu() }
@@ -1305,7 +1355,7 @@ class PlayerActivity : FragmentActivity() {
         findViewById<TextView>(R.id.mp_title).text = "${index + 1}. ${ch.name}"
         val (now, next) = if (ch.isVod) null to null else Repo.nowNext(ch)
         findViewById<TextView>(R.id.mp_now).text = when {
-            ch.isVod -> Library.progress(ch.key)?.let { "Déjà vu : $it %" } ?: ch.group
+            ch.isVod -> Library.progress(ch.key)?.let { "Déjà vu : $it %" } ?: if (Library.isWatched(ch.key)) "✓ Déjà vu · ${ch.group}" else ch.group
             now != null -> "${Ui.hm(now.start)}–${Ui.hm(now.end)}  ${now.title}"
             else -> ch.group
         }
@@ -1378,25 +1428,106 @@ class PlayerActivity : FragmentActivity() {
     private var sideGroupNames: List<String> = emptyList()
     private var sideSource: String? = null
 
-    private fun showSideGroups() {
+    /** Niveau « Listes et sources » : listes de favoris, récentes, en cours, puis chaque source. */
+    private var sideLists = false
+    private var sideListEntries: List<Pair<String, () -> Unit>> = emptyList()
+
+    /** Origine de la liste affichée (« src:… », « fav:… », « recent »…) et de la liste de zapping. */
+    private var sideOrigin = ""
+    private var listOrigin = ""
+    private var listTitle: String? = null
+
+    private fun showSideLists() {
         val ch = list.getOrNull(index) ?: return
-        sideTitle.text = "Catégories • chargement…"
+        val vod = ch.isVod
+        val same = { c: Channel -> c.isVod == vod }
+        val entries = ArrayList<Pair<String, () -> Unit>>()
+        var current = -1
+        fun add(label: String, origin: String, action: () -> Unit) {
+            if (origin == listOrigin && listOrigin.isNotEmpty()) current = entries.size
+            entries += ((if (origin == listOrigin && listOrigin.isNotEmpty()) "▶ " else "") + label) to action
+        }
+        for (fl in com.elarbi.omniiptv.data.FavLists.lists()) {
+            val items = com.elarbi.omniiptv.data.FavLists.items(fl.id).filter(same)
+            if (items.isEmpty() && fl.id != com.elarbi.omniiptv.data.FavLists.DEFAULT) continue
+            add("★ ${fl.name}  (${items.size})", "fav:${fl.id}") { showSideChannels("★ ${fl.name}", items, "fav:${fl.id}") }
+        }
+        val rec = Repo.recents.filter(same)
+        if (rec.isNotEmpty()) add("🕘 Récentes  (${rec.size})", "recent") { showSideChannels("🕘 Récentes", rec, "recent") }
+        if (vod) {
+            val res = Library.resume.values.filter(same)
+            if (res.isNotEmpty()) add("▶ En cours  (${res.size})", "resume") { showSideChannels("▶ En cours", res, "resume") }
+            val wl = Library.watchlist.values.filter { it.isVod && !it.isSeries }
+            if (wl.isNotEmpty()) add("◉ À regarder  (${wl.size})", "watch") { showSideChannels("◉ À regarder", wl, "watch") }
+        }
+        val hidden = Prefs.hiddenSources
+        val srcs = Repo.sources.filter { s ->
+            when (s.type) {
+                com.elarbi.omniiptv.model.SourceType.YOUTUBE, com.elarbi.omniiptv.model.SourceType.TUNER -> !vod
+                else -> true
+            }
+        }
+        for (s in srcs) {
+            val mark = if (s.id == ch.sourceId) "  · en lecture" else if (s.id in hidden) "  · masquée" else ""
+            val icon = when (s.type) {
+                com.elarbi.omniiptv.model.SourceType.YOUTUBE -> "▶"
+                com.elarbi.omniiptv.model.SourceType.TUNER -> "📺"
+                else -> "📡"
+            }
+            add("$icon ${s.name}$mark", "src:${s.id}") { showSideGroups(s.id) }
+        }
+        sideLists = true
+        sideGroups = false
+        sideListEntries = entries
+        sideTitle.text = "Listes et sources • OK : ouvrir • ▶ : retour • ◀ : fermer"
+        sideList.adapter = android.widget.ArrayAdapter(this, R.layout.item_text, entries.map { it.first })
+        val sel = if (current >= 0) current else srcs.indexOfFirst { it.id == ch.sourceId }.let { if (it >= 0) entries.size - srcs.size + it else 0 }
+        sideList.setSelection(sel)
+        sideList.requestFocus()
+    }
+
+    /** Affiche une liste (favoris, récentes…) : OK lance la chaîne, la liste devient la liste de zapping. */
+    private fun showSideChannels(title: String, items: List<Channel>, origin: String) {
+        if (items.isEmpty()) { Ui.toast(this, "Liste vide."); return }
+        sideItems = items
+        sideGroups = false
+        sideLists = false
+        sideOrigin = origin
+        sideList.adapter = ChannelRowAdapter(this, items)
+        sideTitle.text = "$title  (${items.size}) • ◀ : listes et sources"
+        val cur = items.indexOfFirst { it.key == list.getOrNull(index)?.key }.coerceAtLeast(0)
+        sideList.setSelection(cur)
+        sideList.requestFocus()
+    }
+
+    private fun showSideGroups(sourceId: String? = null) {
+        val ch = list.getOrNull(index) ?: return
+        val sid = sourceId ?: ch.sourceId
+        val srcName = Repo.sources.firstOrNull { it.id == sid }?.name ?: ""
+        sideTitle.text = "$srcName • chargement…"
         lifecycleScope.launch {
-            val all = if (sideSource == ch.sourceId && sideAll.isNotEmpty()) sideAll else withContext(Dispatchers.Default) {
+            val all = if (sideSource == sid && sideAll.isNotEmpty()) sideAll else withContext(Dispatchers.Default) {
                 try {
-                    com.elarbi.omniiptv.data.Edits.view(ch.sourceId)
+                    // Tuner et YouTube : listes simples ; autres sources : même nature que ce qui est en lecture.
+                    com.elarbi.omniiptv.data.Edits.view(sid)
                         .filter { it.isVod == ch.isVod && !it.isSeries && !it.isEpisode == !ch.isEpisode }
                 } catch (e: Throwable) { com.elarbi.omniiptv.data.CrashLog.record("Catégories du lecteur", e); emptyList() }
             }
             if (side.visibility != View.VISIBLE) return@launch
+            if (all.isEmpty() && sid != ch.sourceId) {
+                Ui.toast(this@PlayerActivity, "« $srcName » : aucune chaîne chargée de ce type (ouvrez la source depuis l'accueil pour la charger).")
+                showSideLists()
+                return@launch
+            }
             sideAll = all
-            sideSource = ch.sourceId
+            sideSource = sid
             val counts = LinkedHashMap<String, Int>()
             for (c in all) counts[c.group] = (counts[c.group] ?: 0) + 1
             if (counts.isEmpty()) counts[ch.group] = list.size
             sideGroupNames = counts.keys.toList()
             sideGroups = true
-            sideTitle.text = "Catégories (${counts.size}) • OK : ouvrir • ◀ : fermer"
+            sideLists = false
+            sideTitle.text = "$srcName › Catégories (${counts.size}) • OK : ouvrir • ◀ : listes et sources • ▶ : retour"
             sideList.adapter = android.widget.ArrayAdapter(this@PlayerActivity, R.layout.item_text,
                 counts.map { (g, n) -> "${g.removePrefix("Films · ").removePrefix("Séries · ")}  ($n)" })
             val cur = sideGroupNames.indexOf(sideTitleGroup ?: ch.group).coerceAtLeast(0)
@@ -1411,9 +1542,12 @@ class PlayerActivity : FragmentActivity() {
         val g = sideGroupNames.getOrNull(pos) ?: return
         sideItems = sideAll.filter { it.group == g }.ifEmpty { list }
         sideGroups = false
+        sideLists = false
         sideTitleGroup = g
+        sideOrigin = "src:${sideSource.orEmpty()}"
         sideList.adapter = if (sideItems === list) rowAdapter else ChannelRowAdapter(this, sideItems)
-        sideTitle.text = "$g • ◀ : catégories"
+        val srcName = Repo.sources.firstOrNull { it.id == sideSource }?.name
+        sideTitle.text = listOfNotNull(srcName, g.removePrefix("Films · ").removePrefix("Séries · ")).joinToString(" › ") + "  (${sideItems.size}) • ◀ : catégories"
         val cur = sideItems.indexOfFirst { it.key == list.getOrNull(index)?.key }.coerceAtLeast(0)
         sideList.setSelection(cur)
         sideList.requestFocus()
@@ -1425,6 +1559,8 @@ class PlayerActivity : FragmentActivity() {
         saveProgress(true)
         previousIndex = -1
         list = sideItems
+        listOrigin = sideOrigin
+        listTitle = sideTitle.text.toString().substringBefore(" • ").substringBefore("  (")
         Repo.playContext = list
         rowAdapter.items = list
         rowAdapter.notifyDataSetChanged()
@@ -1435,11 +1571,18 @@ class PlayerActivity : FragmentActivity() {
 
     private fun openSide() {
         sideGroups = false
+        sideLists = false
         sideItems = list
+        sideOrigin = listOrigin
+        if (sideSource == null) sideSource = list.getOrNull(index)?.sourceId
         sideTitleGroup = list.getOrNull(index)?.group
         sideList.adapter = rowAdapter
         rowAdapter.items = list
-        sideTitle.text = (list.getOrNull(index)?.group ?: "") + " • ◀ : catégories"
+        val title = listTitle ?: listOfNotNull(
+            Repo.sources.firstOrNull { it.id == list.getOrNull(index)?.sourceId }?.name,
+            list.getOrNull(index)?.group?.removePrefix("Films · ")?.removePrefix("Séries · ")
+        ).joinToString(" › ")
+        sideTitle.text = "$title  (${list.size}) • ◀ : " + if (listOrigin.startsWith("src:") || listOrigin.isEmpty()) "catégories" else "listes et sources"
         rowAdapter.notifyDataSetChanged()
         side.visibility = View.VISIBLE
         sideList.setSelection(index)
@@ -1471,7 +1614,7 @@ class PlayerActivity : FragmentActivity() {
         if (!force && tick % 10 != 0) return
         val pos = player.currentPosition
         val dur = player.duration
-        Library.savePosition(ch, pos, dur)
+        Library.savePosition(ch, pos, dur, seriesKey)
         lifecycleScope.launch(Dispatchers.IO) { HomeScreen.addWatchNext(applicationContext, ch, pos, dur) }
     }
 
@@ -1607,6 +1750,7 @@ class PlayerActivity : FragmentActivity() {
 
     override fun onDestroy() {
         closing = true
+        try { resumeDialog?.dismiss() } catch (_: Throwable) {}
         handler.removeCallbacksAndMessages(null)
         try { tvView.setCallback(null); tvView.reset() } catch (_: Throwable) {}
         // Sur un téléviseur lent, release() peut signaler une erreur (délai dépassé) : plus personne n'écoute.

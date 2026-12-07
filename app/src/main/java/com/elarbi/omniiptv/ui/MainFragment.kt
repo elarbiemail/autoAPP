@@ -135,6 +135,9 @@ class MainFragment : BrowseSupportFragment() {
         opts += (if (Library.isWatch(item.key)) "Retirer de « À regarder »" else "Ajouter à « À regarder »") to {
             Ui.toast(ctx, if (Library.toggleWatch(item)) "Ajouté à « À regarder »" else "Retiré de « À regarder »")
         }
+        if (item.isVod && !item.isSeries) opts += (if (Library.isWatched(item.key)) "Marquer comme non vu" else "✓ Marquer comme vu") to {
+            Library.setWatched(item, !Library.isWatched(item.key))
+        }
         if (Library.resume.containsKey(item.key)) opts += "Retirer de « Continuer la lecture »" to { Library.finish(item) }
         opts += "Ajouter un raccourci sur l'écran d'accueil" to {
             if (!com.elarbi.omniiptv.home.Shortcuts.pin(ctx, item)) {

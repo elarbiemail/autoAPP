@@ -38,7 +38,7 @@ object Backup {
 
     /** Fichiers de l'utilisateur (les listes en cache « ch_ », « epg » ne sont pas sauvegardées). */
     private val FILE_RE = Regex(
-        """^(?:(?:favorites|recents|watchlist|resume|positions|reminders)\.json|(?:favlist|edits)_[A-Za-z0-9._\-]+\.json|ch_youtube\.json|free_[A-Za-z0-9\-]+\.m3u)$"""
+        """^(?:(?:favorites|recents|watchlist|resume|positions|reminders|watched)\.json|(?:favlist|edits)_[A-Za-z0-9._\-]+\.json|ch_youtube\.json|free_[A-Za-z0-9\-]+\.m3u)$"""
     )
     private const val MAX_FILE = 8L * 1024 * 1024
 

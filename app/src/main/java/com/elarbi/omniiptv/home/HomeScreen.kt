@@ -39,6 +39,36 @@ object HomeScreen {
 
     private fun deepLink(ch: Channel): Uri = Uri.parse("omniiptv://play?key=" + Uri.encode(ch.key))
 
+    /**
+     * Google TV (lanceur « launcherx ») : rangée publiée comme le fait CloudStream, dont la rangée s'affiche
+     * sur ces téléviseurs — rangée rattachée à l'écran principal (identifiant d'entrée), icône d'application,
+     * cartes de type « film » et images en ligne uniquement (pas de vignettes générées par l'application).
+     */
+    fun isGoogleTv(ctx: Context): Boolean = try {
+        ctx.packageManager.getPackageInfo("com.google.android.apps.tv.launcherx", 0); true
+    } catch (e: Exception) { false }
+
+    private fun inputId(ctx: Context): String =
+        TvContractCompat.buildInputId(android.content.ComponentName(ctx, com.elarbi.omniiptv.ui.MainActivity::class.java))
+
+    /**
+     * Les rangées créées avant la 1.9.2 n'avaient pas d'identifiant d'entrée : Google TV les ignorait.
+     * Une seule fois, elles sont supprimées puis recréées à la manière de CloudStream.
+     */
+    private fun migrate(ctx: Context) {
+        val pr = prefs(ctx)
+        if (pr.getBoolean("cs1", false)) return
+        val cr = ctx.contentResolver
+        for ((_, v) in pr.all) if (v is Long && v > 0) try { cr.delete(TvContractCompat.buildChannelUri(v), null, null) } catch (_: Exception) {}
+        try { cr.delete(TvContractCompat.Channels.CONTENT_URI, null, null) } catch (_: Exception) {}
+        val keep = pr.all.filterValues { it !is Long }
+        val e = pr.edit().clear()
+        keep.forEach { (k, v) ->
+            when (v) { is Boolean -> e.putBoolean(k, v); is Int -> e.putInt(k, v); is String -> e.putString(k, v) }
+        }
+        e.putBoolean("cs1", true).apply()
+    }
+
     private fun poster(ctx: Context, ch: Channel): Uri =
         if (ch.logo.startsWith("http")) Uri.parse(ch.logo)
         else Uri.parse("android.resource://${ctx.packageName}/${R.drawable.poster}")
@@ -68,7 +98,9 @@ object HomeScreen {
             val ch = TvChannel.Builder()
                 .setType(TvContractCompat.Channels.TYPE_PREVIEW)
                 .setDisplayName(name)
-                .setAppLinkIntentUri(Uri.parse("omniiptv://home"))
+                .setAppLinkIntent(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("omniiptv://home")))
+                .setAppLinkIconUri(Uri.parse("android.resource://${ctx.packageName}/mipmap/ic_launcher"))
+                .setInputId(inputId(ctx))
                 .setInternalProviderId(slot)
                 .build()
             val uri = ctx.contentResolver.insert(TvContractCompat.Channels.CONTENT_URI, ch.toContentValues()) ?: return null
@@ -102,12 +134,30 @@ object HomeScreen {
         return try { TvContractCompat.requestChannelBrowsable(ctx, id); true } catch (_: Exception) { false }
     }
 
-    private fun program(ctx: Context, channelId: Long, ch: Channel, weight: Int, style: String = "program"): PreviewProgram {
+    private fun program(ctx: Context, channelId: Long, ch: Channel, weight: Int, style: String = "program", gtv: Boolean = false): PreviewProgram {
         val b = PreviewProgram.Builder()
             .setChannelId(channelId)
             .setIntentUri(deepLink(ch))
             .setInternalProviderId(ch.key)
+            .setContentId(ch.key)
             .setWeight(weight)
+        if (gtv) {
+            // Cartes « à la CloudStream » : type film, image en ligne, titre et description simples.
+            val p = if (ch.isVod) Library.progress(ch.key) else null
+            val now = if (ch.isVod) null else Repo.nowNext(ch).first
+            val episode = ch.isVod && (ch.isSeries || ch.key.contains("|E"))
+            b.setType(if (episode) TvContractCompat.PreviewPrograms.TYPE_TV_EPISODE else TvContractCompat.PreviewPrograms.TYPE_MOVIE)
+                .setTitle(ch.name)
+                .setDescription(listOfNotNull(
+                    if (ch.isVod && Library.isWatched(ch.key)) "✓ Déjà vu" else null,
+                    p?.let { "Reprendre à $it %" },
+                    now?.let { "${Ui.hm(it.start)} ${it.title}" },
+                    ch.group.ifBlank { null }
+                ).joinToString(" · "))
+                .setPosterArtUri(poster(ctx, ch))
+                .setPosterArtAspectRatio(if (ch.isVod) TvContractCompat.PreviewPrograms.ASPECT_RATIO_2_3 else TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9)
+            return b.build()
+        }
         if (ch.isVod) {
             val p = Library.progress(ch.key)
             b.setType(if (ch.isSeries || ch.key.contains("|E")) TvContractCompat.PreviewPrograms.TYPE_TV_EPISODE else TvContractCompat.PreviewPrograms.TYPE_MOVIE)
@@ -199,13 +249,16 @@ object HomeScreen {
             cr.delete(TvContractCompat.Channels.CONTENT_URI, "${TvContractCompat.Channels.COLUMN_TYPE}=?", arrayOf(TvContractCompat.Channels.TYPE_PREVIEW))
         } catch (_: Exception) {}
         val tif = pr.getBoolean("tif", false)
-        pr.edit().clear().putBoolean("tif", tif).apply()
+        pr.edit().clear().putBoolean("tif", tif).putBoolean("cs1", true).apply()
         sync(ctx)
         return mainId(ctx)
     }
 
     /** Nombre d'éléments publiés dans la première rangée lors de la dernière mise à jour. */
     fun firstCount(ctx: Context) = prefs(ctx).getInt("firstCount", -1)
+
+    /** Cartes effectivement acceptées par le téléviseur dans la première rangée (-1 : inconnu). */
+    fun storedCount(ctx: Context) = prefs(ctx).getInt("storedCount", -1)
 
     /** Rangées regroupées dans la première (non affichées par le téléviseur). */
     fun mergedRows(ctx: Context): Set<String> = (prefs(ctx).getString("mergedRows", "") ?: "").split(',').filter { it.isNotBlank() }.toSet()
@@ -218,6 +271,8 @@ object HomeScreen {
      */
     fun sync(ctx: Context) {
         if (!supported || disabled(ctx)) return
+        migrate(ctx)
+        val gtv = isGoogleTv(ctx)
         val cr = ctx.contentResolver
         try { Posters.cleanup(ctx) } catch (_: Exception) {}
         val all = HomeRows.rows(ctx)
@@ -243,14 +298,18 @@ object HomeScreen {
             try {
                 cr.delete(TvContractCompat.buildPreviewProgramsUriForChannel(id), null, null)
                 list.forEachIndexed { i, ch ->
-                    try { cr.insert(TvContractCompat.PreviewPrograms.CONTENT_URI, program(ctx, id, ch, 1000 - i, row.style).toContentValues()) } catch (_: Exception) {}
+                    try { cr.insert(TvContractCompat.PreviewPrograms.CONTENT_URI, program(ctx, id, ch, 1000 - i, row.style, gtv).toContentValues()) } catch (_: Exception) {}
                 }
             } catch (_: Exception) {
             }
         }
         // La première rangée doit être visible : nouvelle demande si le téléviseur ne l'affiche pas.
         if (isBrowsable(ctx, rows[0].id) == false) ids[0]?.let { try { TvContractCompat.requestChannelBrowsable(ctx, it) } catch (_: Exception) {} }
-        prefs(ctx).edit().putInt("firstCount", first.size).putString("mergedRows", merged.joinToString(",") { rows[it].id }).apply()
+        // Nombre de cartes réellement enregistrées par le téléviseur dans la première rangée (diagnostic).
+        val stored = ids[0]?.let { id ->
+            try { cr.query(TvContractCompat.buildPreviewProgramsUriForChannel(id), arrayOf(BaseColumns._ID), null, null, null)?.use { it.count } } catch (e: Exception) { null }
+        } ?: -1
+        prefs(ctx).edit().putInt("storedCount", stored).putInt("firstCount", first.size).putString("mergedRows", merged.joinToString(",") { rows[it].id }).apply()
     }
 
     /** Ajoute la chaîne (ou le film / l'épisode avec sa progression) à « Continuer à regarder ». */

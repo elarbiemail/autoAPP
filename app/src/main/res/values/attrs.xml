@@ -3,4 +3,8 @@
     <attr name="omniBg" format="color" />
     <attr name="omniBrand" format="color" />
     <attr name="omniPanel" format="color" />
+    <!-- Forme des éléments (Réglages › Thème) : cartes et panneaux, boutons et puces, lignes de liste. -->
+    <attr name="omniRadius" format="dimension" />
+    <attr name="omniRadiusBtn" format="dimension" />
+    <attr name="omniRadiusItem" format="dimension" />
 </resources>

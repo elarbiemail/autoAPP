@@ -124,14 +124,14 @@
         android:id="@+id/side"
         android:layout_width="560dp"
         android:layout_height="match_parent"
-        android:background="#E60B1320"
+        android:background="@drawable/bg_side"
         android:orientation="vertical"
         android:visibility="gone">
         <TextView android:id="@+id/side_title" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:padding="14dp" android:textColor="?attr/omniAccent" android:textSize="18sp" android:textStyle="bold" />
         <ListView android:id="@+id/side_list" android:layout_width="match_parent" android:layout_height="match_parent"
             android:choiceMode="singleChoice" android:divider="#22FFFFFF" android:dividerHeight="1dp"
-            android:listSelector="?attr/omniAccent" />
+            android:listSelector="@drawable/bg_selector" />
     </LinearLayout>
 
     <!-- Saisie du numéro -->
@@ -141,7 +141,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="top|end"
         android:layout_margin="40dp"
-        android:background="?attr/omniPanel"
+        android:background="@drawable/bg_panel"
         android:padding="16dp"
         android:textColor="#FFFFFF"
         android:textSize="48sp"
@@ -155,7 +155,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="top|start"
         android:layout_margin="32dp"
-        android:background="?attr/omniPanel"
+        android:background="@drawable/bg_panel"
         android:fontFamily="monospace"
         android:padding="14dp"
         android:textColor="#B9F6CA"

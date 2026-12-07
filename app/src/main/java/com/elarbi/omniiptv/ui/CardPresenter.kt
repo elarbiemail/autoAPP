@@ -23,6 +23,7 @@ class CardPresenter(private val onLong: (Any) -> Unit) : Presenter() {
         card.setMainImageDimensions(Ui.dp(ctx, 200), Ui.dp(ctx, 112))
         card.setMainImageScaleType(ImageView.ScaleType.FIT_CENTER)
         card.setBackgroundColor(ThemeManager.brand)
+        ThemeManager.round(card, ThemeManager.cardRadius(card.context))
         return ViewHolder(card)
     }
 
@@ -35,13 +36,18 @@ class CardPresenter(private val onLong: (Any) -> Unit) : Presenter() {
                 card.titleText = item.name
                 val pct = if (item.isVod) Library.progress(item.key) else null
                 val now = if (item.isVod) null else Repo.nowNext(item).first
+                val seen = item.isVod && !item.isSeries && Library.isWatched(item.key)
+                val seenEps = if (item.isSeries) Library.seriesWatched(item) else 0
                 card.contentText = when {
-                    pct != null -> "▶ vu à $pct %"
+                    pct != null -> (if (seen) "✓ déjà vu · repris à " else "▶ vu à ") + "$pct %"
+                    seen -> "✓ Déjà vu"
+                    item.isSeries && seenEps > 0 -> "Série · ✓ $seenEps ép. vu${if (seenEps > 1) "s" else ""}"
                     item.isSeries -> "Série · ${item.group.removePrefix("Séries · ")}"
                     now != null -> "${Ui.hm(now.start)} ${now.title}"
                     else -> item.group
                 }
                 card.badgeImage = if (Repo.isFavorite(item.key)) ContextCompat.getDrawable(ctx, R.drawable.ic_star) else null
+                card.mainImageView.alpha = if (seen) 0.5f else 1f
                 if (item.logo.isNotBlank()) {
                     Glide.with(ctx).load(item.logo).placeholder(R.drawable.ic_tv).error(R.drawable.ic_tv).into(card.mainImageView)
                 } else {

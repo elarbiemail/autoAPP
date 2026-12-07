@@ -7,6 +7,31 @@
         <item name="omniBrand">@color/brand</item>
         <item name="omniPanel">@color/panel</item>
         <item name="android:textColorHint">@color/hint</item>
+        <item name="omniRadius">14dp</item>
+        <item name="omniRadiusBtn">12dp</item>
+        <item name="omniRadiusItem">10dp</item>
+        <item name="android:alertDialogTheme">@style/OmniDialog</item>
+    </style>
+    <!-- Fenêtres de dialogue aux coins arrondis (suivent la forme choisie). -->
+    <style name="OmniDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/bg_dialog</item>
+        <item name="android:colorAccent">?attr/omniAccent</item>
+    </style>
+    <style name="Shape" />
+    <style name="Shape.Round">
+        <item name="omniRadius">14dp</item>
+        <item name="omniRadiusBtn">12dp</item>
+        <item name="omniRadiusItem">10dp</item>
+    </style>
+    <style name="Shape.Pill">
+        <item name="omniRadius">22dp</item>
+        <item name="omniRadiusBtn">100dp</item>
+        <item name="omniRadiusItem">100dp</item>
+    </style>
+    <style name="Shape.Square">
+        <item name="omniRadius">2dp</item>
+        <item name="omniRadiusBtn">2dp</item>
+        <item name="omniRadiusItem">0dp</item>
     </style>
     <style name="Field">
         <item name="android:layout_width">match_parent</item>

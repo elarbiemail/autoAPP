@@ -11,6 +11,9 @@ object Library {
     val resume = LinkedHashMap<String, Channel>()
     private val positions = HashMap<String, LongArray>()
 
+    /** Films et épisodes déjà vus : clé → série (« source|nom de la série » ou clé de la série ; vide pour un film). */
+    private val watched = LinkedHashMap<String, String>()
+
     private fun file(n: String) = File(Repo.app.filesDir, n)
 
     @Synchronized
@@ -30,6 +33,54 @@ object Library {
             }
         } catch (_: Exception) {
         }
+        try {
+            val f = file("watched.json")
+            if (f.exists()) {
+                val o = JSONObject(f.readText())
+                val keys = o.keys()
+                while (keys.hasNext()) { val k = keys.next(); watched[k] = o.optString(k) }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun writeWatched() {
+        val o = JSONObject()
+        watched.forEach { (k, v) -> o.put(k, v) }
+        file("watched.json").writeText(o.toString())
+    }
+
+    /** Étiquette de série d'un épisode (les épisodes Xtream et Stalker ont pour groupe le nom de la série). */
+    private fun seriesTag(ch: Channel, series: String?): String =
+        series?.ifBlank { null } ?: if (ch.key.contains("|E")) "${ch.sourceId}|${ch.group}" else ""
+
+    @Synchronized
+    fun isWatched(key: String) = watched.containsKey(key)
+
+    @Synchronized
+    fun setWatched(ch: Channel, on: Boolean, series: String? = null) {
+        if (on) watched[ch.key] = seriesTag(ch, series) else watched.remove(ch.key)
+        while (watched.size > 5000) watched.remove(watched.keys.first())
+        writeWatched()
+        Repo.bump()
+    }
+
+    /** Nombre d'épisodes vus d'une série. */
+    @Synchronized
+    fun seriesWatched(series: Channel): Int {
+        val a = series.key
+        val b = "${series.sourceId}|${series.name}"
+        return watched.values.count { it == a || it == b }
+    }
+
+    /** Oublie tous les épisodes vus d'une série. */
+    @Synchronized
+    fun clearSeries(series: Channel) {
+        val a = series.key
+        val b = "${series.sourceId}|${series.name}"
+        watched.entries.removeAll { it.value == a || it.value == b }
+        writeWatched()
+        Repo.bump()
     }
 
     private fun read(n: String): JSONArray? = file(n).takeIf { it.exists() }?.let {
@@ -77,9 +128,12 @@ object Library {
     fun progress(key: String): Int? = positions[key]?.let { if (it[1] > 0) (it[0] * 100 / it[1]).toInt() else null }
 
     @Synchronized
-    fun savePosition(ch: Channel, pos: Long, dur: Long) {
+    fun savePosition(ch: Channel, pos: Long, dur: Long, series: String? = null) {
         if (dur <= 0) return
         if (pos >= dur * 95 / 100) {
+            // Vu jusqu'au générique : marqué « vu » et retiré de « Continuer ».
+            watched[ch.key] = seriesTag(ch, series)
+            writeWatched()
             finish(ch)
             return
         }

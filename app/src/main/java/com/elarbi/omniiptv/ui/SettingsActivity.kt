@@ -579,6 +579,15 @@ class SettingsActivity : FragmentActivity() {
         row("Thème prêt à l'emploi", preset) { themePresets() }
         row("Couleur de fond", ThemeManager.bg().label) { themePick(true) }
         row("Couleur d'accent", ThemeManager.accentDef().label) { themePick(false) }
+        row("Forme des cartes, boutons et listes", ThemeManager.shape().label) {
+            val l = ThemeManager.shapes
+            AlertDialog.Builder(this).setTitle("Forme des éléments")
+                .setSingleChoiceItems(l.map { it.label }.toTypedArray(), l.indexOf(ThemeManager.shape())) { d, w ->
+                    d.dismiss()
+                    Prefs.themeShape = l[w].id
+                    restartForTheme()
+                }.setNegativeButton("Annuler", null).show()
+        }
     }
 
     private fun parental() {

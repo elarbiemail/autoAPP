@@ -2,15 +2,15 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="#22FFFFFF"
+    android:background="@drawable/bg_tile"
     android:orientation="vertical"
     android:padding="8dp">
     <FrameLayout android:layout_width="match_parent" android:layout_height="100dp">
         <ImageView android:id="@+id/tile_img" android:layout_width="match_parent" android:layout_height="match_parent"
             android:scaleType="fitCenter" />
         <TextView android:id="@+id/tile_badge" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_gravity="top|end" android:background="?attr/omniAccent" android:paddingStart="4dp"
-            android:paddingEnd="4dp" android:textColor="#000000" android:textSize="12sp" />
+            android:layout_gravity="top|end" android:background="@drawable/bg_badge" android:paddingStart="7dp"
+            android:paddingEnd="7dp" android:textColor="#000000" android:textSize="12sp" />
         <ProgressBar android:id="@+id/tile_progress" style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent" android:layout_height="4dp" android:layout_gravity="bottom"
             android:max="100" android:progressTint="?attr/omniAccent" />

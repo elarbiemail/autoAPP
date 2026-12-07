@@ -33,7 +33,10 @@ object HomeRowUi {
         if (!HomeScreen.supported) return "non disponible sur cet appareil (Android 8 minimum)"
         if (HomeScreen.disabled(a)) return "retirée (« Tout retirer du téléviseur »)"
         val first = HomeRows.rows(a).firstOrNull { it.enabled } ?: return "aucune rangée activée"
-        val n = HomeScreen.firstCount(a)
+        val n = HomeScreen.firstCount(a).let { c ->
+            val st = HomeScreen.storedCount(a)
+            if (st >= 0 && c >= 0 && st != c) st else c
+        }
         return when (HomeScreen.isBrowsable(a, first.id)) {
             true -> "« ${first.name} » affichée" + if (n >= 0) " ($n éléments)" else ""
             false -> if (HomeScreen.mainId(a) == null) "pas encore créée" else "« ${first.name} » créée mais pas affichée par le téléviseur"
@@ -65,6 +68,8 @@ object HomeRowUi {
                     "• Les autres rangées d'Omni (catégories, listes de favoris) sont alors regroupées dans la rangée principale " +
                     "(Réglages > Écran d'accueil du TV).\n\n" +
                     "• Android TV classique : chaque rangée peut s'afficher ; le téléviseur demande votre accord pour chacune.\n\n" +
+                    "• Depuis la 1.9.2, la rangée est publiée comme celle de CloudStream (rattachée à l'écran principal, " +
+                    "cartes de type film, images en ligne).\n\n" +
                     "• Si la rangée n'apparaît toujours pas : « Recréer la rangée », puis redémarrez le téléviseur."
             )
             .setPositiveButton("OK", null).show()

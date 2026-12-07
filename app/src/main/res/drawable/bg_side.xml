@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bande des chaînes du lecteur : coins arrondis du côté de la vidéo. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#E60B1320" />
+    <corners android:topRightRadius="?attr/omniRadius" android:bottomRightRadius="?attr/omniRadius"
+        android:topLeftRadius="0dp" android:bottomLeftRadius="0dp" />
+</shape>

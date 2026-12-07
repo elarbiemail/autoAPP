@@ -42,6 +42,32 @@ object ThemeManager {
         Triple("Sahara", "desert", "yellow")
     )
 
+    data class Shape(val id: String, val label: String, val style: Int, val btnDp: Int, val cardDp: Int)
+
+    val shapes = listOf(
+        Shape("round", "Coins arrondis", R.style.Shape_Round, 12, 14),
+        Shape("pill", "Capsule (bords tout ronds)", R.style.Shape_Pill, 100, 22),
+        Shape("square", "Angles droits", R.style.Shape_Square, 2, 2)
+    )
+
+    /** Rayon des cartes (affiches, vignettes) dessinées dans le code. */
+    fun cardRadius(ctx: android.content.Context): Float = Ui.dp(ctx, shape().cardDp).toFloat()
+
+    /** Arrondit une vue (image comprise) selon la forme choisie. */
+    fun round(v: android.view.View, radius: Float) {
+        v.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: android.view.View, o: android.graphics.Outline) {
+                o.setRoundRect(0, 0, view.width, view.height, radius)
+            }
+        }
+        v.clipToOutline = true
+    }
+
+    fun shape(): Shape = shapes.firstOrNull { it.id == Prefs.themeShape } ?: shapes[0]
+
+    /** Rayon des boutons et puces dessinés dans le code. */
+    fun btnRadius(ctx: android.content.Context): Float = Ui.dp(ctx, shape().btnDp).toFloat()
+
     fun bg(): Bg = backgrounds.firstOrNull { it.id == Prefs.themeBg } ?: backgrounds[0]
     fun accentDef(): Accent = accents.firstOrNull { it.id == Prefs.themeAccent } ?: accents[0]
 
@@ -53,6 +79,7 @@ object ThemeManager {
     fun apply(a: Activity) {
         a.theme.applyStyle(bg().style, true)
         a.theme.applyStyle(accentDef().style, true)
+        a.theme.applyStyle(shape().style, true)
         a.window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(background))
     }
 }

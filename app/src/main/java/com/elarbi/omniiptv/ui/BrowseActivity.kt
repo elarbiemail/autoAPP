@@ -250,6 +250,10 @@ class BrowseActivity : FragmentActivity() {
             Repo.toggleFavorite(ch); HomeSyncWorker.runNow(this)
         }
         opts += (if (Library.isWatch(ch.key)) "Retirer de « À regarder »" else "Ajouter à « À regarder »") to { Library.toggleWatch(ch) }
+        if (ch.isVod && !ch.isSeries) opts += (if (Library.isWatched(ch.key)) "Marquer comme non vu" else "✓ Marquer comme vu") to {
+            Library.setWatched(ch, !Library.isWatched(ch.key))
+        }
+        if (ch.isSeries && Library.seriesWatched(ch) > 0) opts += "Effacer les épisodes vus (${Library.seriesWatched(ch)})" to { Library.clearSeries(ch) }
         if (Library.resume.containsKey(ch.key)) opts += "Retirer de « Continuer »" to { Library.finish(ch) }
         opts += "Ajouter un raccourci sur l'écran d'accueil" to {
             if (!com.elarbi.omniiptv.home.Shortcuts.pin(this, ch)) {

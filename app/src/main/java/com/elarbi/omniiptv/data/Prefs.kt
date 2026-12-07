@@ -119,6 +119,11 @@ object Prefs {
         get() = p.getString("themeAccent", "orange") ?: "orange"
         set(v) = p.edit().putString("themeAccent", v).apply()
 
+    /** Forme des cartes, boutons et lignes : « round » (coins arrondis), « pill » (capsule), « square » (angles droits). */
+    var themeShape: String
+        get() = p.getString("themeShape", "round") ?: "round"
+        set(v) = p.edit().putString("themeShape", v).apply()
+
     /** Portail / source choisi dans la médiathèque (vide = sources affichées). */
     var browseSource: String
         get() = p.getString("browseSource", "") ?: ""

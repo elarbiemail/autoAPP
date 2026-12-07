@@ -25,7 +25,9 @@ class ChannelRowAdapter(private val ctx: Context, var items: List<Channel>) : Ba
         val ch = items[position]
         v.findViewById<TextView>(R.id.row_num).text = (position + 1).toString()
         val star = if (Repo.isFavorite(ch.key)) "★ " else ""
-        v.findViewById<TextView>(R.id.row_name).text = star + ch.name
+        val seen = ch.isVod && !ch.isSeries && Library.isWatched(ch.key)
+        val seenEps = if (ch.isSeries) Library.seriesWatched(ch) else 0
+        v.findViewById<TextView>(R.id.row_name).text = star + (if (seen) "✓ " else "") + ch.name
         val now = if (ch.isVod) null else Repo.nowNext(ch).first
         val bar = v.findViewById<ProgressBar>(R.id.row_progress)
         val sub = v.findViewById<TextView>(R.id.row_now)
@@ -36,11 +38,17 @@ class ChannelRowAdapter(private val ctx: Context, var items: List<Channel>) : Ba
             bar.visibility = View.VISIBLE
         } else {
             val p = Library.progress(ch.key)
-            sub.text = if (p != null) "Vu à $p %" else ch.group
-            bar.progress = p ?: 0
-            bar.visibility = if (p != null) View.VISIBLE else View.INVISIBLE
+            sub.text = when {
+                p != null -> (if (seen) "✓ Déjà vu · repris à " else "Vu à ") + "$p %"
+                seen -> "✓ Déjà vu" + if (ch.group.isNotBlank()) " · ${ch.group}" else ""
+                seenEps > 0 -> "✓ $seenEps épisode${if (seenEps > 1) "s" else ""} vu${if (seenEps > 1) "s" else ""}" + if (ch.group.isNotBlank()) " · ${ch.group}" else ""
+                else -> ch.group
+            }
+            bar.progress = p ?: if (seen) 100 else 0
+            bar.visibility = if (p != null || seen) View.VISIBLE else View.INVISIBLE
         }
         val logo = v.findViewById<ImageView>(R.id.row_logo)
+        logo.alpha = if (seen) 0.5f else 1f
         if (ch.logo.isNotBlank()) Glide.with(ctx).load(ch.logo).placeholder(R.drawable.ic_tv).error(R.drawable.ic_tv).into(logo)
         else { Glide.with(ctx).clear(logo); logo.setImageResource(R.drawable.ic_tv) }
         return v

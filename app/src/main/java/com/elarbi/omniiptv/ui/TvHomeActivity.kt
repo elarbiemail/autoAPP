@@ -1776,6 +1776,10 @@ open class TvHomeActivity : FragmentActivity() {
             opts += "Retirer de « ${FavLists.name(favListId)} »" to { FavLists.remove(favListId, ch.key); invalidate() }
         }
         if (ch.isVod) opts += (if (Library.isWatch(ch.key)) "Retirer de « À regarder »" else "Ajouter à « À regarder »") to { Library.toggleWatch(ch); invalidate() }
+        if (ch.isVod && !ch.isSeries) opts += (if (Library.isWatched(ch.key)) "Marquer comme non vu" else "✓ Marquer comme vu") to {
+            Library.setWatched(ch, !Library.isWatched(ch.key)); invalidate()
+        }
+        if (ch.isSeries && Library.seriesWatched(ch) > 0) opts += "Effacer les épisodes vus (${Library.seriesWatched(ch)})" to { Library.clearSeries(ch); invalidate() }
         if (Library.resume.containsKey(ch.key)) opts += "Retirer de « Continuer à regarder »" to { Library.finish(ch); invalidate() }
         opts += "Raccourci sur l'écran d'accueil du téléviseur" to {
             if (!com.elarbi.omniiptv.home.Shortcuts.pin(this, ch))
