@@ -13,6 +13,7 @@ import com.elarbi.omniiptv.R
 import com.elarbi.omniiptv.data.Library
 import com.elarbi.omniiptv.data.Repo
 import com.elarbi.omniiptv.model.Channel
+import com.elarbi.omniiptv.model.isSeries
 
 /** Ligne de chaîne avec numéro, logo, programme en cours et progression. */
 class ChannelRowAdapter(private val ctx: Context, var items: List<Channel>) : BaseAdapter() {
