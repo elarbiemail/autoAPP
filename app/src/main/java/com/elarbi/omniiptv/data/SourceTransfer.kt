@@ -77,10 +77,21 @@ object SourceTransfer {
     }
 
     // ---------------- Réception (téléviseur) ----------------
-    class Receiver(private val ctx: Context, val code: String, private val onReceived: (String) -> Unit) {
+    /**
+     * Petit serveur local. Il reçoit les sources envoyées par l'application du téléphone (POST /import)
+     * et sert aussi une page web (GET /) : depuis le navigateur d'un téléphone ou d'un ordinateur,
+     * on y envoie un fichier de sauvegarde (POST /restore) ou on récupère celle du téléviseur (GET /backup).
+     * Tout est protégé par le code à 4 chiffres affiché sur le téléviseur.
+     */
+    class Receiver(
+        private val ctx: Context, val code: String,
+        private val onReceived: (String) -> Unit,
+        private val onBackup: ((Backup.Parsed) -> Unit)? = null
+    ) {
         private var server: ServerSocket? = null
         private var reg: NsdManager.RegistrationListener? = null
         @Volatile private var running = false
+        @Volatile private var fails = 0
         var port = PORT; private set
 
         fun start() {
@@ -114,10 +125,13 @@ object SourceTransfer {
             reg = null
         }
 
+        /** Une connexion par fil : un navigateur garde souvent une connexion ouverte sans rien envoyer. */
         private fun loop() {
             while (running) {
                 val sock = try { server?.accept() } catch (e: Exception) { null } ?: break
-                try { handle(sock) } catch (_: Throwable) {} finally { try { sock.close() } catch (_: Exception) {} }
+                Thread({
+                    try { handle(sock) } catch (_: Throwable) {} finally { try { sock.close() } catch (_: Exception) {} }
+                }, "omni-transfer-req").start()
             }
         }
 
@@ -134,8 +148,16 @@ object SourceTransfer {
             return b.toString("UTF-8")
         }
 
+        /** Vérifie le code ; trop d'essais faux bloquent la réception jusqu'à la réouverture de l'écran. */
+        private fun codeOk(given: String?): Boolean {
+            if (fails >= 20) return false
+            if (given?.trim() == code) return true
+            fails++
+            return false
+        }
+
         private fun handle(sock: Socket) {
-            sock.soTimeout = 15_000
+            sock.soTimeout = 30_000
             val input = java.io.BufferedInputStream(sock.getInputStream())
             val requestLine = readLine(input) ?: return
             val headers = HashMap<String, String>()
@@ -144,30 +166,60 @@ object SourceTransfer {
                 if (h.isEmpty()) break
                 headers[h.substringBefore(':').trim().lowercase()] = h.substringAfter(':').trim()
             }
+            val method = requestLine.substringBefore(' ')
+            val target = requestLine.substringAfter(' ').substringBefore(' ')
+            val path = target.substringBefore('?')
+            val query = target.substringAfter('?', "").split('&').associate {
+                java.net.URLDecoder.decode(it.substringBefore('='), "UTF-8") to java.net.URLDecoder.decode(it.substringAfter('=', ""), "UTF-8")
+            }
             val len = headers["content-length"]?.toIntOrNull() ?: 0
-            if (len > 5_000_000) { reply(sock, 413, "Trop gros"); return }
+            val max = if (path == "/restore") 25_000_000 else 5_000_000
+            if (len > max) { reply(sock, 413, "Fichier trop gros (${len / 1048576} Mo)."); return }
             // Corps lu en octets (la longueur annoncée est en octets, pas en caractères).
             val bytes = ByteArray(len)
             var n = 0
             while (n < len) { val k = input.read(bytes, n, len - n); if (k <= 0) break; n += k }
             val body = String(bytes, 0, n, Charsets.UTF_8)
             when {
-                requestLine.startsWith("GET /hello") -> reply(sock, 200, JSONObject().put("app", "omniiptv").put("name", android.os.Build.MODEL).toString())
-                !requestLine.startsWith("POST /import") -> reply(sock, 404, "Inconnu")
-                headers["x-omni-code"] != code -> reply(sock, 403, "Code incorrect")
-                else -> {
+                method == "GET" && (path == "/" || path == "/index.html") ->
+                    reply(sock, 200, page(), "text/html; charset=utf-8")
+                method == "GET" && path == "/hello" ->
+                    reply(sock, 200, JSONObject().put("app", "omniiptv").put("name", android.os.Build.MODEL).put("restore", onBackup != null).toString())
+                method == "GET" && path == "/backup" -> {
+                    if (fails >= 20) { reply(sock, 429, "Trop d'essais. Rouvrez l'écran de réception sur le téléviseur."); return }
+                    if (!codeOk(query["code"])) { reply(sock, 403, "Code incorrect : saisissez le code affiché sur le téléviseur."); return }
+                    val json = try { Backup.full(ctx).toString(1) } catch (e: Exception) { reply(sock, 500, "Sauvegarde impossible : ${e.message}"); return }
+                    val name = "omni-iptv-" + android.os.Build.MODEL.replace(Regex("[^A-Za-z0-9]+"), "-").trim('-').lowercase() + "-" +
+                        Backup.fileName().removePrefix("omni-iptv-")
+                    reply(sock, 200, json, "application/json; charset=utf-8", "Content-Disposition: attachment; filename=\"$name\"\r\n")
+                }
+                method == "POST" && path == "/restore" -> {
+                    if (fails >= 20) { reply(sock, 429, "Trop d'essais. Rouvrez l'écran de réception sur le téléviseur."); return }
+                    if (!codeOk(headers["x-omni-code"])) { reply(sock, 403, "Code incorrect : saisissez le code affiché sur le téléviseur."); return }
+                    val cb = onBackup ?: run { reply(sock, 404, "Ce téléviseur n'accepte pas les sauvegardes sur cet écran."); return }
+                    if (n < len) { reply(sock, 400, "Fichier reçu incomplet : réessayez."); return }
+                    val p = try { Backup.inspect(body) } catch (e: Exception) { reply(sock, 400, e.message ?: "Fichier non reconnu"); return }
+                    reply(sock, 200, "✅ ${p.title} reçue par le téléviseur.\n${p.detail}\n\nConfirmez la restauration sur l'écran du téléviseur.")
+                    cb(p)
+                }
+                method == "POST" && path == "/import" -> {
+                    if (!codeOk(headers["x-omni-code"])) { reply(sock, 403, "Code incorrect"); return }
                     val summary = try { import(JSONObject(body)) } catch (e: Exception) { reply(sock, 400, "Données invalides : ${e.message}"); return }
                     reply(sock, 200, summary)
                     onReceived(summary)
                 }
+                else -> reply(sock, 404, "Inconnu")
             }
         }
 
-        private fun reply(sock: Socket, status: Int, text: String) {
+        private fun reply(sock: Socket, status: Int, text: String, type: String = "text/plain; charset=utf-8", extra: String = "") {
             val bytes = text.toByteArray(Charsets.UTF_8)
-            val head = "HTTP/1.1 $status OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
-            sock.getOutputStream().apply { write(head.toByteArray()); write(bytes); flush() }
+            val head = "HTTP/1.1 $status ${if (status in 200..299) "OK" else "Error"}\r\nContent-Type: $type\r\n" +
+                "Content-Length: ${bytes.size}\r\nCache-Control: no-store\r\n${extra}Connection: close\r\n\r\n"
+            sock.getOutputStream().apply { write(head.toByteArray(Charsets.UTF_8)); write(bytes); flush() }
         }
+
+        private fun page(): String = WebPage.html(android.os.Build.MODEL, onBackup != null)
     }
 
     /** Adresse IPv4 locale de l'appareil (Wi-Fi ou Ethernet). */
@@ -236,6 +288,27 @@ object SourceTransfer {
         val text = (if (status in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
         c.disconnect()
         if (status == 403) throw IllegalStateException("Code incorrect : vérifiez le code affiché sur le téléviseur.")
+        if (status !in 200..299) throw IllegalStateException("Le téléviseur a refusé l'envoi ($status) : $text")
+        return text
+    }
+
+    /** Envoie une sauvegarde complète au téléviseur (écran « Recevoir » ouvert). */
+    fun sendBackup(ctx: Context, host: String, port: Int, code: String): String {
+        val c = URL("http://$host:$port/restore").openConnection() as HttpURLConnection
+        c.connectTimeout = 6000
+        c.readTimeout = 60000
+        c.requestMethod = "POST"
+        c.doOutput = true
+        c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        c.setRequestProperty("X-Omni-Code", code)
+        val data = Backup.full(ctx).toString().toByteArray(Charsets.UTF_8)
+        c.setFixedLengthStreamingMode(data.size)
+        c.outputStream.use { it.write(data) }
+        val status = c.responseCode
+        val text = (if (status in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+        c.disconnect()
+        if (status == 403) throw IllegalStateException("Code incorrect : vérifiez le code affiché sur le téléviseur.")
+        if (status == 404) throw IllegalStateException("Le téléviseur n'accepte pas les sauvegardes : mettez à jour Omni IPTV sur le téléviseur (1.9 ou plus).")
         if (status !in 200..299) throw IllegalStateException("Le téléviseur a refusé l'envoi ($status) : $text")
         return text
     }

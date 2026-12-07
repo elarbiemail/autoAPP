@@ -15,6 +15,8 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Processus éphémère de redémarrage (après une restauration) : rien à initialiser.
+        if (processName().endsWith(":restart")) return
         com.elarbi.omniiptv.data.CrashLog.install(this)
         // Cache des logos et affiches limité à 80 Mo (250 Mo par défaut : trop pour les téléviseurs à petit stockage).
         try {
@@ -37,6 +39,11 @@ class App : Application() {
             override fun onActivityDestroyed(activity: Activity) {}
         })
     }
+
+    private fun processName(): String = try {
+        if (android.os.Build.VERSION.SDK_INT >= 28) Application.getProcessName()
+        else java.io.File("/proc/self/cmdline").readText().trim('\u0000', ' ', '\n')
+    } catch (e: Exception) { "" }
 
     /** Le téléviseur manque de mémoire : on libère les listes et guides en mémoire (ils restent enregistrés). */
     override fun onTrimMemory(level: Int) {

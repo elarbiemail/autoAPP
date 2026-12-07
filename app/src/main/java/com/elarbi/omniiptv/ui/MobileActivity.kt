@@ -133,6 +133,7 @@ class MobileActivity : FragmentActivity() {
     }
 
     private fun startup() {
+        BackupUi.afterRestore(this) { load() }
         if (Prefs.refreshOnStart) AppActions.refresh(this) { load() }
         else Repo.activeSource()?.let { s -> if (Repo.channels(s.id).isEmpty()) { refresh.isRefreshing = true; AppActions.refresh(this) { refresh.isRefreshing = false; load() } } }
         if (Prefs.autoPlayLast) Repo.recents.firstOrNull()?.let { ch ->

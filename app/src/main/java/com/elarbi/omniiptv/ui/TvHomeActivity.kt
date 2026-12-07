@@ -572,6 +572,7 @@ open class TvHomeActivity : FragmentActivity() {
 
     /** Comportement au lancement : actualisation, guide / multi-écran, dernière chaîne. */
     private fun startup() {
+        BackupUi.afterRestore(this) { invalidate() }
         // Mise à jour des rangées de l'accueil du téléviseur : au plus toutes les 30 minutes au lancement.
         if (System.currentTimeMillis() - Prefs.lastHomeSync > 30 * 60_000L) HomeSyncWorker.runNow(this)
         if (intent?.data?.host == "home") return

@@ -130,6 +130,18 @@ class SettingsActivity : FragmentActivity() {
         render()
     }
 
+    @Deprecated("Sélecteur de fichiers de sauvegarde")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        if (BackupUi.onActivityResult(this, requestCode, resultCode, data)) return
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    @Deprecated("Accès au stockage pour les sauvegardes")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (BackupUi.onPermissions(requestCode)) return
+        @Suppress("DEPRECATION") super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
     private fun showCategories() {
         rightPane.visibility = View.GONE
         leftPane.visibility = View.VISIBLE
@@ -583,23 +595,23 @@ class SettingsActivity : FragmentActivity() {
     }
 
     private fun backupHelp() {
+        note("Sauvegarde : sources et comptes, listes de favoris, chaînes modifiées, réglages, thème, contrôle parental, reprises de lecture, rappels.")
+        link("💾 Exporter une sauvegarde complète", "Fichier dans Téléchargements (contient vos identifiants)") { BackupUi.export(this) }
+        link("🌐 Recevoir une sauvegarde depuis un téléphone ou un ordinateur",
+            "Le téléviseur affiche une adresse web et un code : choisissez le fichier dans le navigateur, il arrive ici") { BackupUi.receive(this) { render() } }
+        link("🔗 Restaurer depuis un lien", "Google Drive, Dropbox, Pastebin, GitHub ou toute adresse en ligne") { BackupUi.fromLink(this) }
+        link("📂 Restaurer depuis un fichier de l'appareil", "Téléchargements, clé USB, sélecteur de fichiers") { BackupUi.fromFile(this) }
+        link("📤 Envoyer la sauvegarde complète vers le téléviseur",
+            "Depuis cet appareil, sur le même réseau (le téléviseur affiche « Recevoir une sauvegarde »)") { TransferUi.send(this, full = true) }
+        Backup.undoAvailable(this).takeIf { it > 0 }?.let { at ->
+            link("↩ Annuler la dernière restauration",
+                "Revenir à l'état du " + java.text.SimpleDateFormat("dd/MM/yyyy à HH:mm", java.util.Locale.FRANCE).format(java.util.Date(at))) { BackupUi.undo(this) }
+        }
         link("📶 Tester les sources et le débit", "Serveur, compte, connexions, débit réel d'une chaîne, coupures, Internet") {
             startActivity(android.content.Intent(this, DiagnosticActivity::class.java).putExtra("mode", "sources"))
         }
         link("🧾 Journal des arrêts du streaming", "Arrêts, relances et erreurs constatés pendant vos lectures") {
             startActivity(android.content.Intent(this, DiagnosticActivity::class.java).putExtra("mode", "log"))
-        }
-        link("Exporter la configuration", "Fichier dans Téléchargements (contient vos identifiants)") {
-            try {
-                val where = Backup.export(this)
-                AlertDialog.Builder(this).setTitle("Sauvegarde enregistrée")
-                    .setMessage("Fichier : $where\n\nPour restaurer : Sources > Dépôts, puis saisir le chemin complet du fichier " +
-                        "(ex. /storage/emulated/0/Download/omni-iptv-sauvegarde.json) ou son adresse en ligne.\n" +
-                        "Le fichier contient vos identifiants : ne le publiez pas.")
-                    .setPositiveButton("OK", null).show()
-            } catch (e: Exception) {
-                Ui.toast(this, "Échec : ${e.message}")
-            }
         }
         link("Raccourcis de la télécommande et mode d'emploi") { main(MainFragment.A_ABOUT) }
         link("♻ Avant de désinstaller : tout retirer du téléviseur", "Rangées de l'accueil, onglet Direct, raccourcis") { removeAllFromTv() }
