@@ -36,6 +36,13 @@ jobs:
           cp app/build/outputs/apk/telephone/release/app-telephone-release.apk OmniIPTV-Telephone.apk
           cp app/build/outputs/apk/sansgoogle/release/app-sansgoogle-release.apk OmniIPTV-TV-sans-Google.apk
           cp app/build/outputs/apk/sansgoogle/release/app-sansgoogle-release.apk OmniIPTV-Denvel-Android7.apk
+      - name: Fiche de version (mises à jour en ligne)
+        run: |
+          VC=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts)
+          VN=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          echo "{\"versionCode\":$VC,\"versionName\":\"$VN\"}" > version.json
+          cat version.json
+          echo "VN=$VN" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with:
           name: OmniIPTV-apk
@@ -45,7 +52,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: Omni IPTV 1.0.${{ github.run_number }}
+          name: Omni IPTV ${{ env.VN }} (1.0.${{ github.run_number }})
           target_commitish: ${{ github.sha }}
           files: |
             OmniIPTV.apk
@@ -53,3 +60,4 @@ jobs:
             OmniIPTV-Telephone.apk
             OmniIPTV-TV-sans-Google.apk
             OmniIPTV-Denvel-Android7.apk
+            version.json

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Mises à jour reçues, transmises à l'installateur d'Android. -->
+    <cache-path name="update" path="update/" />
+</paths>

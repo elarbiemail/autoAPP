@@ -86,7 +86,8 @@ object SourceTransfer {
     class Receiver(
         private val ctx: Context, val code: String,
         private val onReceived: (String) -> Unit,
-        private val onBackup: ((Backup.Parsed) -> Unit)? = null
+        private val onBackup: ((Backup.Parsed) -> Unit)? = null,
+        private val onUpdate: ((Updates.Info) -> Unit)? = null
     ) {
         private var server: ServerSocket? = null
         private var reg: NsdManager.RegistrationListener? = null
@@ -172,6 +173,7 @@ object SourceTransfer {
             val query = target.substringAfter('?', "").split('&').associate {
                 java.net.URLDecoder.decode(it.substringBefore('='), "UTF-8") to java.net.URLDecoder.decode(it.substringAfter('=', ""), "UTF-8")
             }
+            if (method == "POST" && path == "/update") { receiveApk(sock, input, headers); return }
             val len = headers["content-length"]?.toIntOrNull() ?: 0
             val max = if (path == "/restore") 25_000_000 else 5_000_000
             if (len > max) { reply(sock, 413, "Fichier trop gros (${len / 1048576} Mo)."); return }
@@ -184,7 +186,14 @@ object SourceTransfer {
                 method == "GET" && (path == "/" || path == "/index.html") ->
                     reply(sock, 200, page(), "text/html; charset=utf-8")
                 method == "GET" && path == "/hello" ->
-                    reply(sock, 200, JSONObject().put("app", "omniiptv").put("name", android.os.Build.MODEL).put("restore", onBackup != null).toString())
+                    reply(sock, 200, JSONObject().put("app", "omniiptv").put("name", android.os.Build.MODEL)
+                        .put("restore", onBackup != null).put("update", onUpdate != null).put("apk", ownApk() != null)
+                        .put("version", Updates.currentName(ctx)).put("versionCode", Updates.currentCode(ctx))
+                        .put("variant", Updates.variant(ctx)).toString())
+                method == "GET" && path == "/apk" -> {
+                    val f = ownApk() ?: run { reply(sock, 404, "Application non disponible au téléchargement sur cet appareil."); return }
+                    replyFile(sock, f, Updates.MIME, "OmniIPTV-${Updates.currentName(ctx)}.apk")
+                }
                 method == "GET" && path == "/backup" -> {
                     if (fails >= 20) { reply(sock, 429, "Trop d'essais. Rouvrez l'écran de réception sur le téléviseur."); return }
                     if (!codeOk(query["code"])) { reply(sock, 403, "Code incorrect : saisissez le code affiché sur le téléviseur."); return }
@@ -219,7 +228,59 @@ object SourceTransfer {
             sock.getOutputStream().apply { write(head.toByteArray(Charsets.UTF_8)); write(bytes); flush() }
         }
 
-        private fun page(): String = WebPage.html(android.os.Build.MODEL, onBackup != null)
+        private fun page(): String = WebPage.html(
+            android.os.Build.MODEL, onBackup != null, onUpdate != null,
+            Updates.currentName(ctx) + " (" + Updates.variantLabel(Updates.variant(ctx)) + ")", ownApk() != null
+        )
+
+        /** Fichier de l'application installée (un seul fichier : pas de version découpée). */
+        private fun ownApk(): java.io.File? {
+            val ai = ctx.applicationInfo
+            if (!ai.splitSourceDirs.isNullOrEmpty()) return null
+            return java.io.File(ai.sourceDir).takeIf { it.canRead() }
+        }
+
+        /** Mise à jour envoyée depuis le navigateur : écrite directement sur le disque, puis vérifiée. */
+        private fun receiveApk(sock: Socket, input: java.io.InputStream, headers: Map<String, String>) {
+            if (fails >= 20) { reply(sock, 429, "Trop d'essais. Rouvrez l'écran Réseau sur le téléviseur."); return }
+            if (!codeOk(headers["x-omni-code"])) { reply(sock, 403, "Code incorrect : saisissez le code affiché sur le téléviseur."); return }
+            val cb = onUpdate ?: run { reply(sock, 404, "Cet écran n'accepte pas les mises à jour."); return }
+            val len = headers["content-length"]?.toLongOrNull() ?: -1L
+            if (len <= 0) { reply(sock, 411, "Taille du fichier inconnue : réessayez avec un autre navigateur."); return }
+            if (len > 200_000_000L) { reply(sock, 413, "Fichier trop gros pour une mise à jour d'Omni IPTV."); return }
+            if (ctx.cacheDir.usableSpace < len + 20_000_000L) { reply(sock, 507, "Stockage du téléviseur presque plein : libérez de l'espace."); return }
+            val f = Updates.newFile(ctx)
+            var got = 0L
+            try {
+                f.outputStream().use { out ->
+                    val buf = ByteArray(65536)
+                    while (got < len) {
+                        val k = input.read(buf, 0, minOf(buf.size.toLong(), len - got).toInt())
+                        if (k <= 0) break
+                        out.write(buf, 0, k); got += k
+                    }
+                }
+            } catch (e: Exception) { f.delete(); reply(sock, 400, "Envoi interrompu : réessayez."); return }
+            if (got < len) { f.delete(); reply(sock, 400, "Fichier reçu incomplet (${got / 1048576} Mo sur ${len / 1048576} Mo) : réessayez."); return }
+            val info = try { Updates.inspect(ctx, f) } catch (e: Exception) { f.delete(); reply(sock, 400, e.message ?: "Fichier non reconnu"); return }
+            val note = when (info.status) {
+                Updates.Status.NEWER -> "Mise à jour reçue"
+                Updates.Status.SAME -> "Cette version est déjà installée"
+                Updates.Status.OLDER -> "Version plus ancienne que celle installée"
+                Updates.Status.OTHER_VARIANT -> "Autre variante reçue"
+            }
+            reply(sock, 200, "✅ $note : ${info.summary}.\n\nConfirmez l'installation sur l'écran du téléviseur.")
+            cb(info)
+        }
+
+        private fun replyFile(sock: Socket, f: java.io.File, type: String, name: String) {
+            val head = "HTTP/1.1 200 OK\r\nContent-Type: $type\r\nContent-Length: ${f.length()}\r\n" +
+                "Content-Disposition: attachment; filename=\"$name\"\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+            val out = sock.getOutputStream()
+            out.write(head.toByteArray(Charsets.UTF_8))
+            f.inputStream().use { it.copyTo(out, 65536) }
+            out.flush()
+        }
     }
 
     /** Adresse IPv4 locale de l'appareil (Wi-Fi ou Ethernet). */

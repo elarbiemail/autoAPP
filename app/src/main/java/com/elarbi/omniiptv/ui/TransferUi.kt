@@ -41,6 +41,8 @@ object TransferUi {
                 dlg?.dismiss()
                 if (!a.isFinishing) BackupUi.confirm(a, p) { done(emptyList()) }
             }
+        }, { u ->
+            a.runOnUiThread { dlg?.dismiss(); UpdateUi.confirm(a, u) }
         })
         try { rcv.start() } catch (e: Exception) { Ui.toast(a, "Réception impossible : ${e.message}"); return }
         val ip = SourceTransfer.localAddress()

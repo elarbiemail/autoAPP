@@ -59,6 +59,7 @@ class SettingsActivity : FragmentActivity() {
             add("🎨  Thème" to { theme() })
             add("🔒  Contrôle parental" to { parental() })
             add("⏰  Rappels" to { reminders() })
+            add("⬆  Mise à jour" to { updates() })
             add("💾  Sauvegarde et aide" to { backupHelp() })
         }
     }
@@ -133,6 +134,7 @@ class SettingsActivity : FragmentActivity() {
     @Deprecated("Sélecteur de fichiers de sauvegarde")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         if (BackupUi.onActivityResult(this, requestCode, resultCode, data)) return
+        if (UpdateUi.onActivityResult(this, requestCode, resultCode, data)) return
         @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
     }
 
@@ -592,6 +594,18 @@ class SettingsActivity : FragmentActivity() {
         rem.sortedBy { it.start }.forEach { r ->
             row("⏰ ${Ui.hm(r.start)} — ${r.title}", "${r.channelName} • OK pour annuler") { Reminders.toggle(this, r) }
         }
+    }
+
+    private fun updates() {
+        note("Version installée : ${com.elarbi.omniiptv.data.Updates.currentName(this)} — " +
+            com.elarbi.omniiptv.data.Updates.variantLabel(com.elarbi.omniiptv.data.Updates.variant(this)))
+        link("📡 Depuis un autre appareil du réseau", "Téléviseur ou téléphone Omni IPTV qui affiche l'écran Réseau") { UpdateUi.fromPeers(this) }
+        link("🌐 Écran Réseau : recevoir le fichier .apk ou partager cette version",
+            "Adresse web et code affichés : envoyez le .apk depuis le navigateur d'un téléphone ou d'un ordinateur") { BackupUi.receive(this) { render() } }
+        link("🔄 Rechercher la dernière version en ligne", "Télécharge et installe la version publiée pour cet appareil") { UpdateUi.online(this) }
+        link("🔗 Depuis un lien", "Adresse d'un fichier .apk") { UpdateUi.fromLink(this) }
+        link("📂 Depuis un fichier", "Clé USB, Téléchargements, sélecteur de fichiers") { UpdateUi.fromFile(this) }
+        note("Chaque fichier est vérifié (Omni IPTV, même signature, version, variante) avant l'installation. Sources, listes et réglages sont conservés.")
     }
 
     private fun backupHelp() {

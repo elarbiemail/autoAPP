@@ -89,6 +89,11 @@ object BackupUi {
                 dlg?.dismiss()
                 if (!a.isFinishing) confirm(a, p) { onSources?.invoke() }
             }
+        }, { u ->
+            a.runOnUiThread {
+                dlg?.dismiss()
+                UpdateUi.confirm(a, u)
+            }
         })
         try { rcv.start() } catch (e: Exception) { Ui.toast(a, "Réception impossible : ${e.message}"); return }
         val ip = SourceTransfer.localAddress()
@@ -106,18 +111,19 @@ object BackupUi {
                 textSize = 26f; setTypeface(typeface, Typeface.BOLD); setTextColor(ThemeManager.accent); gravity = Gravity.CENTER
                 setPadding(0, d(8), 0, d(4))
             })
-            box.addView(line("2. Choisissez le fichier de sauvegarde et saisissez le code :", 16f, Color.WHITE))
+            box.addView(line("2. Saisissez ce code sur la page, puis envoyez une sauvegarde ou une mise à jour (.apk) :", 16f, Color.WHITE))
         }
         box.addView(TextView(a).apply {
             text = code.toCharArray().joinToString("  ")
             textSize = 40f; setTypeface(typeface, Typeface.BOLD); setTextColor(ThemeManager.accent); gravity = Gravity.CENTER
         })
         box.addView(line(
-            "La même page permet aussi de télécharger la sauvegarde de ce téléviseur.\n" +
-                "Depuis l'application Omni IPTV d'un téléphone : Réglages › Sauvegarde et aide › « Envoyer la sauvegarde complète vers le téléviseur ».",
+            "La page permet aussi de télécharger la sauvegarde et l'application de cet appareil.\n" +
+                "Les autres appareils Omni IPTV du réseau peuvent y prendre cette version : Réglages › Mise à jour › « Depuis un autre appareil du réseau ».\n" +
+                "Gardez cet écran ouvert pendant l'envoi.",
             13f, 0x99FFFFFF.toInt()
         ))
-        dlg = AlertDialog.Builder(a).setTitle("📥 Recevoir une sauvegarde")
+        dlg = AlertDialog.Builder(a).setTitle("📡 Réseau : sauvegarde et mise à jour")
             .setView(android.widget.ScrollView(a).apply { addView(box) })
             .setNegativeButton("Fermer", null)
             .setOnDismissListener { rcv.stop() }
@@ -257,7 +263,7 @@ object BackupUi {
 
     // ---------------- Autorisations ----------------
 
-    private fun ask(a: FragmentActivity, perms: Array<String>, then: () -> Unit) {
+    fun ask(a: FragmentActivity, perms: Array<String>, then: () -> Unit) {
         pending = then
         a.requestPermissions(perms, REQ_PERM)
     }
