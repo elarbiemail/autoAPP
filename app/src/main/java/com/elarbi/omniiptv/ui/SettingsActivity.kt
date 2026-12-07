@@ -414,6 +414,11 @@ class SettingsActivity : FragmentActivity() {
         note("Rangées d'Omni IPTV sur l'accueil du téléviseur. Google TV n'affiche qu'une rangée par application " +
             "(dans « Vos applications », Omni IPTV doit être parmi les premières) : le contenu des autres rangées est alors " +
             "regroupé dans la première. Sur Android TV classique, chaque rangée peut être affichée séparément.")
+        note("Rangée principale : " + HomeRowUi.state(this))
+        link("📺 Afficher la rangée Omni IPTV sur l'accueil", "Crée la rangée et demande au téléviseur de l'afficher") { HomeRowUi.show(this, false) }
+        link("♻ Recréer la rangée", "Si elle reste invisible : rangées supprimées puis recréées, la première redevient celle par défaut") {
+            HomeRowUi.show(this, true)
+        }
         val merged = HS.mergedRows(this)
         val rows = HR.rows(this)
         for ((n, r) in rows.withIndex()) {
@@ -477,12 +482,8 @@ class SettingsActivity : FragmentActivity() {
             }
             if (showRow != null) {
                 if (id == null) Ui.toast(this@SettingsActivity, "Cet appareil ne gère pas les rangées d'accueil.")
-                else try {
-                    startActivity(android.content.Intent(androidx.tvprovider.media.tv.TvContractCompat.ACTION_REQUEST_CHANNEL_BROWSABLE)
-                        .putExtra(androidx.tvprovider.media.tv.TvContractCompat.EXTRA_CHANNEL_ID, id))
-                } catch (e: Exception) {
+                else if (!HomeRowUi.requestShow(this@SettingsActivity, id))
                     Ui.toast(this@SettingsActivity, "Ajoutez la rangée depuis l'accueil : Personnaliser les chaînes > Omni IPTV.")
-                }
             }
             render()
         }

@@ -32,13 +32,15 @@ jobs:
       - name: Renommer les APK
         run: |
           cp app/build/outputs/apk/googletv/release/app-googletv-release.apk OmniIPTV.apk
+          cp app/build/outputs/apk/googletv/release/app-googletv-release.apk OmniIPTV-GoogleTV.apk
+          cp app/build/outputs/apk/telephone/release/app-telephone-release.apk OmniIPTV-Telephone.apk
           cp app/build/outputs/apk/sansgoogle/release/app-sansgoogle-release.apk OmniIPTV-TV-sans-Google.apk
+          cp app/build/outputs/apk/sansgoogle/release/app-sansgoogle-release.apk OmniIPTV-Denvel-Android7.apk
       - uses: actions/upload-artifact@v4
         with:
           name: OmniIPTV-apk
           path: |
-            OmniIPTV.apk
-            OmniIPTV-TV-sans-Google.apk
+            OmniIPTV*.apk
       - name: Publier en release (lien de téléchargement direct)
         uses: softprops/action-gh-release@v2
         with:
@@ -47,4 +49,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           files: |
             OmniIPTV.apk
+            OmniIPTV-GoogleTV.apk
+            OmniIPTV-Telephone.apk
             OmniIPTV-TV-sans-Google.apk
+            OmniIPTV-Denvel-Android7.apk

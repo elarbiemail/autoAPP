@@ -468,7 +468,7 @@ open class TvHomeActivity : FragmentActivity() {
         chip("⚙ Paramètres du téléviseur", false) { Launcher.openSystemSettings(this) }
         chip("📺 Entrées TV", false) { LauncherUi.inputs(this) { ch -> play(ch, listOf(ch)) } }
         if (!(Launcher.isEnabled(this) && Launcher.isDefault(this))) chip("🏠 Utiliser comme écran d'accueil", false) { LauncherUi.makeHome(this) { reshow() } }
-        status.text = "OK : ouvrir  •  OK maintenu : favori, déplacer, masquer, désinstaller"
+        status.text = "OK : ouvrir  •  Menu ou OK maintenu : favori, déplacer, masquer, désinstaller"
         val favs = Launcher.favorites
         val list = apps.filter { (it.pkg in hidden) == appsHiddenView }
             .sortedBy { a -> favs.indexOf(a.pkg).let { if (it < 0) Int.MAX_VALUE else it } }
@@ -769,6 +769,8 @@ open class TvHomeActivity : FragmentActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        // Touche Menu sur une chaîne, une vignette, une catégorie : son menu d'options (comme OK maintenu).
+        if (keyCode == KeyEvent.KEYCODE_MENU && event.repeatCount == 0 && contextMenuOnFocus()) return true
         if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_SETTINGS) {
             startActivity(Intent(this, SettingsActivity::class.java)); return true
         }
@@ -890,6 +892,9 @@ open class TvHomeActivity : FragmentActivity() {
     // ======================================================================
     private fun buildHome(): View {
         chip("↻ Actualiser", false) { refreshAll(onlyShown = true) }
+        if (com.elarbi.omniiptv.home.HomeScreen.supported) chip("📺 Accueil du téléviseur", false) {
+            HomeRowUi.menu(this) { startActivity(Intent(this, SettingsActivity::class.java).putExtra("cat", 4)) }
+        }
         chip("▦ Multi-écran", false) { startActivity(Intent(this, MultiViewActivity::class.java)) }
         chip("＋ Ajouter une source", false) { addSourceDialog() }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1014,7 +1019,7 @@ open class TvHomeActivity : FragmentActivity() {
             adapter.items = l
             adapter.notifyDataSetChanged()
             status.text = "${cat.label.substringBefore("  (")} • ${fmt(l.size)} chaîne(s)" +
-                if (q.isNotEmpty()) " • recherche « ${search.text} »" else "  •  Chiffres : aller à un numéro • Appui long : options"
+                if (q.isNotEmpty()) " • recherche « ${search.text} »" else "  •  Chiffres : aller à un numéro • Menu ou OK maintenu : options"
             if (l.isEmpty()) info.clear(if (all.isEmpty()) emptyText("live") else "Aucune chaîne.")
         }
         val catRun = Runnable { refreshList() }
@@ -1215,7 +1220,7 @@ open class TvHomeActivity : FragmentActivity() {
             empty.visibility = if (l.isEmpty()) View.VISIBLE else View.GONE
             empty.text = if (all.isEmpty()) emptyText(tab) else "Aucun résultat."
             status.text = "${cat.label.substringBefore("  (")} • ${fmt(l.size)} ${if (series) "série(s)" else "film(s)"}" +
-                if (q.isNotEmpty()) " • recherche « ${search.text} »" else "  •  Appui long : options"
+                if (q.isNotEmpty()) " • recherche « ${search.text} »" else "  •  Menu ou OK maintenu : options"
         }
         val run = Runnable { refresh() }
         catList.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -1256,7 +1261,7 @@ open class TvHomeActivity : FragmentActivity() {
 
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val items = FavLists.items(cur.id)
-        status.text = "« ${cur.name} » • ${items.size} élément(s)  •  Appui long sur un élément : déplacer, retirer, copier dans une autre liste"
+        status.text = "« ${cur.name} » • ${items.size} élément(s)  •  Menu ou OK maintenu sur un élément : déplacer, retirer, copier dans une autre liste"
         if (items.isEmpty()) {
             box.addView(text(18f, HINT, false).apply {
                 text = "Cette liste est vide.\n\nDans Direct, Films ou Séries, faites un appui long sur une chaîne ou un film, " +
@@ -1668,10 +1673,7 @@ open class TvHomeActivity : FragmentActivity() {
                 com.elarbi.omniiptv.home.HomeScreen.ensureChannel(ctx, r.id, r.name, false)
             }
             if (id == null) { Ui.toast(this@TvHomeActivity, "Cet appareil ne gère pas les rangées d'accueil."); return@launch }
-            try {
-                startActivity(Intent(androidx.tvprovider.media.tv.TvContractCompat.ACTION_REQUEST_CHANNEL_BROWSABLE)
-                    .putExtra(androidx.tvprovider.media.tv.TvContractCompat.EXTRA_CHANNEL_ID, id))
-            } catch (e: Exception) {
+            if (!HomeRowUi.requestShow(this@TvHomeActivity, id)) {
                 Ui.toast(this@TvHomeActivity, "Rangée créée : ajoutez-la depuis l'accueil (Personnaliser les chaînes > Omni IPTV). " +
                     "Réglages > Écran d'accueil du TV pour la personnaliser.")
             }
@@ -1903,6 +1905,19 @@ open class TvHomeActivity : FragmentActivity() {
         val target = toRail() ?: return false
         target.requestFocus()
         return true
+    }
+
+    /** Ouvre le menu d'options de l'élément sélectionné dans le contenu (liste ou vignette). */
+    private fun contextMenuOnFocus(): Boolean {
+        val f = currentFocus ?: return false
+        if (f.parent === rail || !inside(f, content)) return false
+        if (f is android.widget.AbsListView) {
+            val pos = f.selectedItemPosition
+            val v = f.selectedView ?: return false
+            if (pos < 0) return false
+            return f.onItemLongClickListener?.onItemLongClick(f, v, pos, f.getItemIdAtPosition(pos)) == true
+        }
+        return f.isLongClickable && f.performLongClick()
     }
 
     private fun inside(v: View, parent: View): Boolean {

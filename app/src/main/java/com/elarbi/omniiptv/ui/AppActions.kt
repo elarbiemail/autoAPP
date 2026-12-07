@@ -60,7 +60,7 @@ object AppActions {
     fun usePhoneUi(a: android.content.Context): Boolean = when (Prefs.uiMode) {
         "phone" -> true
         "tv" -> false
-        else -> !isTv(a)
+        else -> a.resources.getBoolean(com.elarbi.omniiptv.R.bool.force_phone_ui) || !isTv(a)
     }
 
     fun run(a: FragmentActivity, id: Int, tuner: (() -> Unit)? = null) {

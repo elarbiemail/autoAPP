@@ -180,6 +180,30 @@ object HomeScreen {
         } catch (e: Exception) { null }
     }
 
+    /** Identifiant de la rangée principale (première rangée activée), si elle existe. */
+    fun mainId(ctx: Context): Long? {
+        val first = HomeRows.rows(ctx).firstOrNull { it.enabled } ?: return null
+        return prefs(ctx).getLong(first.id, -1L).takeIf { it > 0 && channelExists(ctx, it) }
+    }
+
+    /**
+     * Rétablit les rangées sur l'accueil : les rangées d'Omni sont supprimées puis recréées, la première
+     * redevenant la rangée par défaut de l'application (celle que le téléviseur affiche d'office).
+     */
+    fun recreate(ctx: Context): Long? {
+        if (!supported) return null
+        val cr = ctx.contentResolver
+        val pr = prefs(ctx)
+        for ((_, v) in pr.all) if (v is Long && v > 0) try { cr.delete(TvContractCompat.buildChannelUri(v), null, null) } catch (_: Exception) {}
+        try {
+            cr.delete(TvContractCompat.Channels.CONTENT_URI, "${TvContractCompat.Channels.COLUMN_TYPE}=?", arrayOf(TvContractCompat.Channels.TYPE_PREVIEW))
+        } catch (_: Exception) {}
+        val tif = pr.getBoolean("tif", false)
+        pr.edit().clear().putBoolean("tif", tif).apply()
+        sync(ctx)
+        return mainId(ctx)
+    }
+
     /** Nombre d'éléments publiés dans la première rangée lors de la dernière mise à jour. */
     fun firstCount(ctx: Context) = prefs(ctx).getInt("firstCount", -1)
 
