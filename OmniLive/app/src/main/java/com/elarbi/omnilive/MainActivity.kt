@@ -324,7 +324,8 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
 
     private fun pointer(action: String, x: Float, y: Float, dy: Float = 0f) {
         val p = canvasPoint(x, y) ?: return
-        obs.request("OmniPointer", JSONObject().put("x", p.first).put("y", p.second).put("action", action).put("dy", dy.toDouble())) { r ->
+        obs.request("OmniPointer", JSONObject().put("x", p.first).put("y", p.second).put("action", action).put("dy", dy.toDouble())
+                .put("target", if (prefs.controlScreen) "screen" else "window")) { r ->
             if (!r.ok && !warnedControl) {
                 warnedControl = true
                 ui.post { Toast.makeText(this, "Mac : " + (r.comment ?: "contrôle refusé"), Toast.LENGTH_LONG).show() }
@@ -399,6 +400,11 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
             visibility = View.GONE
             alpha = 0.8f
             setOnClickListener { setPanel(true) }
+            setOnLongClickListener {
+                prefs.controlScreen = !prefs.controlScreen; warnedControl = false
+                Toast.makeText(this@MainActivity, if (prefs.controlScreen) "Contrôle : écran entier du Mac" else "Contrôle : fenêtre capturée", Toast.LENGTH_SHORT).show()
+                true
+            }
         }
         val d = resources.displayMetrics.density
         b.root.addView(controlFab, FrameLayout.LayoutParams((56 * d).toInt(), (56 * d).toInt(), Gravity.TOP or Gravity.END).apply {
@@ -943,6 +949,10 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
         val ctrl = Ui.switch(this, "🖱 Mode contrôle du Mac (toucher l'image = souris)", controlMode) { setControlMode(it) }
         remoteControlSwitch = ctrl
         box.addView(ctrl)
+        box.addView(Ui.dropdown(this, "Le toucher pilote…",
+            listOf("La fenêtre capturée (le jeu)", "L'écran entier du Mac"),
+            if (prefs.controlScreen) 1 else 0) { prefs.controlScreen = it == 1; warnedControl = false })
+        box.addView(Ui.label(this, "Fenêtre capturée : vos gestes tombent dans la fenêtre du jeu, même déplacée, et elle passe au premier plan. Écran entier : toute l'image du téléphone correspond à tout l'écran du Mac.", true))
         box.addView(Ui.label(this, "Tap = clic · double tap = double clic · appui long = clic droit · glisser = déplacer · 2 doigts = défiler · pincer = zoom sur le jeu.", true))
         box.addView(Ui.buttonRow(this,
             Ui.button(this, "Annuler le zoom") {

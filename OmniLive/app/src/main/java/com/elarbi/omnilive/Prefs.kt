@@ -36,6 +36,10 @@ class Prefs(context: Context) {
     var remoteMode: Boolean
         get() = sp.getBoolean("remoteMode", false)
         set(v) = sp.edit().putBoolean("remoteMode", v).apply()
+    /** Cible du mode contrôle : false = fenêtre capturée (jeu), true = écran entier du Mac. */
+    var controlScreen: Boolean
+        get() = sp.getBoolean("controlScreen", false)
+        set(v) = sp.edit().putBoolean("controlScreen", v).apply()
     var lastTab: Int
         get() = sp.getInt("lastTab", 0)
         set(v) = sp.edit().putInt("lastTab", v).apply()
