@@ -875,6 +875,7 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
     // ================================================================ Onglets
 
     private fun setupTabs() {
+        pages.forEach { (it.getChildAt(0) as? ViewGroup)?.let { g -> Ui.foldSections(g) } }
         b.nav.setOnItemSelectedListener { mi ->
             val i = navIds.indexOf(mi.itemId).coerceAtLeast(0)
             showPage(i)
@@ -943,43 +944,42 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
         remoteLive = bigButton("● Démarrer le direct", R.color.accent) { toggleStream() }
         remoteRec = bigButton("● REC", R.color.card) { toggleRecord() }
         box.addView(pair(remoteLive!!, remoteRec!!))
-        box.addView(Ui.button(this, "📸 Capture d'écran du Mac") { screenshot() })
-
-        box.addView(Ui.subTitle(this, "Contrôle"))
-        val ctrl = Ui.switch(this, "🖱 Mode contrôle du Mac (toucher l'image = souris)", controlMode) { setControlMode(it) }
-        remoteControlSwitch = ctrl
-        box.addView(ctrl)
-        box.addView(Ui.dropdown(this, "Le toucher pilote…",
-            listOf("La fenêtre capturée (le jeu)", "L'écran entier du Mac"),
-            if (prefs.controlScreen) 1 else 0) { prefs.controlScreen = it == 1; warnedControl = false })
-        box.addView(Ui.label(this, "Fenêtre capturée : vos gestes tombent dans la fenêtre du jeu, même déplacée, et elle passe au premier plan. Écran entier : toute l'image du téléphone correspond à tout l'écran du Mac.", true))
-        box.addView(Ui.label(this, "Tap = clic · double tap = double clic · appui long = clic droit · glisser = déplacer · 2 doigts = défiler · pincer = zoom sur le jeu.", true))
-        box.addView(Ui.buttonRow(this,
-            Ui.button(this, "Annuler le zoom") {
-                obs.request("OmniZoomReset", JSONObject().put("x", 0.5).put("y", 0.5))
-            },
-            Ui.button(this, "📱 Piloter ce téléphone depuis le Mac") {
-                obs.request("OmniPhoneControl", JSONObject().put("address", localIp() ?: "")) { r ->
-                    done(r, "Le Mac ouvre l'écran du téléphone (acceptez le débogage USB/sans fil)")
-                }
-            }))
 
         box.addView(Ui.subTitle(this, "Scènes"))
         remoteScenesBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.addView(remoteScenesBox)
 
+        box.addView(Ui.subTitle(this, "Contrôle du Mac"))
+        val ctrl = Ui.switch(this, "🖱 Toucher l'image = souris du Mac", controlMode) { setControlMode(it) }
+        remoteControlSwitch = ctrl
+        box.addView(ctrl)
+        box.addView(Ui.dropdown(this, "Zone pilotée",
+            listOf("La fenêtre capturée (le jeu)", "L'écran entier du Mac"),
+            if (prefs.controlScreen) 1 else 0) { prefs.controlScreen = it == 1; warnedControl = false })
+
         remoteDeckRow = pair(
             bigButton("◀ Page", R.color.card) { obs.request("OmniPreviousPage") },
             bigButton("Page ▶", R.color.card) { obs.request("OmniNextPage") })
-        box.addView(Ui.subTitle(this, "Diaporama"))
-        box.addView(remoteDeckRow)
-
-        box.addView(Ui.subTitle(this, "Habillage"))
-        box.addView(Ui.switch(this, "Masquer tout l'habillage", sets.isHidden()) { sets.setHidden(it) })
-
-        box.addView(Ui.subTitle(this, "Scripts"))
-        remoteScriptsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        box.addView(remoteScriptsBox)
+        box.addView(Ui.fold(this, "Plus d'actions") {
+            addView(Ui.button(this@MainActivity, "📸 Capture d'écran du Mac") { screenshot() })
+            addView(Ui.button(this@MainActivity, "🔍 Annuler le zoom") {
+                obs.request("OmniZoomReset", JSONObject().put("x", 0.5).put("y", 0.5))
+            })
+            addView(Ui.button(this@MainActivity, "📱 Afficher ce téléphone sur le Mac") {
+                obs.request("OmniPhoneControl", JSONObject().put("address", localIp() ?: "")) { r ->
+                    done(r, "Le Mac ouvre la fenêtre « Écran du téléphone »")
+                }
+            })
+            addView(Ui.subTitle(this@MainActivity, "Diaporama"))
+            addView(remoteDeckRow)
+            addView(Ui.switch(this@MainActivity, "Masquer tout l'habillage", sets.isHidden()) { sets.setHidden(it) })
+            addView(Ui.subTitle(this@MainActivity, "Scripts"))
+            remoteScriptsBox = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+            addView(remoteScriptsBox)
+        })
+        box.addView(Ui.fold(this, "Aide des gestes") {
+            addView(Ui.label(this@MainActivity, "Toucher = clic\nDouble toucher = double clic\nAppui long = clic droit\nGlisser = déplacer\nDeux doigts = défiler\nPincer = zoom\nAppui long sur ☰ = changer de zone pilotée", true))
+        })
         buildRemoteScripts()
 
         b.swRemote.isChecked = prefs.remoteMode
@@ -1052,19 +1052,13 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
     private fun buildTikTokHelp() {
         val box = b.tiktokBox
         box.removeAllViews()
-        box.addView(Ui.buttonRow(this,
-            Ui.button(this, "📷 Scanner le QR du Mac", tonal = false) { scanQr() },
-            Ui.button(this, "⚙︎ Réglages") { settingsLauncher.launch(Intent(this, SettingsActivity::class.java)) }))
-        box.addView(Ui.label(this, "Mac : " + (if (prefs.pairedName.isNotEmpty()) prefs.pairedName + " · " else "") + prefs.host + "\nVidéo : " + prefs.streamUrl, true))
-        box.addView(Ui.label(this,
-            "1. Laissez Omni Live afficher le jeu en plein écran.\n" +
-            "2. Dans TikTok : + › LIVE › Jeu mobile › Commencer le LIVE.\n" +
-            "3. Revenez dans Omni Live : TikTok diffuse l'écran du téléphone.", true))
         val tiktok = listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.zhiliaoapp.musically.go")
             .firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
+        box.addView(Ui.label(this, "Dans TikTok : + › LIVE › Jeu mobile, puis revenez ici : le jeu s'affiche en plein écran.", true))
         box.addView(Ui.button(this, if (tiktok != null) "Ouvrir TikTok" else "TikTok n'est pas installé", tonal = false) {
             tiktok?.let { p -> packageManager.getLaunchIntentForPackage(p)?.let { startActivity(it) } }
         }.apply { isEnabled = tiktok != null })
+        box.addView(Ui.button(this, "📷 Scanner le QR du Mac") { scanQr() })
     }
 
     private fun loadDestinations() {

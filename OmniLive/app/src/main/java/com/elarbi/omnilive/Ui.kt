@@ -19,18 +19,65 @@ import com.google.android.material.slider.Slider
 /** Petits constructeurs de contrôles pour le panneau (créés dans le code). */
 object Ui {
 
+    fun dp(ctx: Context, v: Int) = (v * ctx.resources.displayMetrics.density).toInt()
+
     fun label(ctx: Context, text: String, small: Boolean = false) = TextView(ctx).apply {
         this.text = text
         setTextColor(ctx.getColor(if (small) R.color.muted else R.color.text))
-        textSize = if (small) 12f else 14f
-        setPadding(0, 6, 0, 2)
+        textSize = if (small) 13f else 15f
+        setLineSpacing(0f, 1.15f)
+        setPadding(0, dp(ctx, 6), 0, dp(ctx, 6))
     }
 
     fun subTitle(ctx: Context, text: String) = TextView(ctx).apply {
         this.text = text
         setTextColor(ctx.getColor(R.color.accent))
-        textSize = 13f
-        setPadding(0, 14, 0, 4)
+        textSize = 14f
+        setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setPadding(0, dp(ctx, 26), 0, dp(ctx, 10))
+        tag = "fold"
+    }
+
+    /** Sections ouvertes/fermées par l'utilisateur (gardé quand un onglet se reconstruit). */
+    private val foldState = mutableMapOf<String, Boolean>()
+
+    /** Section repliable : un titre « ▸ / ▾ » et son contenu (replié par défaut). */
+    fun fold(ctx: Context, title: String, open: Boolean = false, fill: LinearLayout.() -> Unit): LinearLayout {
+        val content = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (open) View.VISIBLE else View.GONE
+            fill()
+        }
+        val header = subTitle(ctx, (if (open) "▾  " else "▸  ") + title).apply {
+            isClickable = true
+            setOnClickListener {
+                val show = content.visibility != View.VISIBLE
+                content.visibility = if (show) View.VISIBLE else View.GONE
+                text = (if (show) "▾  " else "▸  ") + title
+            }
+        }
+        return LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; addView(header); addView(content) }
+    }
+
+    /** Rend repliables les titres de section d'une page XML (tag « fold » = replié, « open » = ouvert) :
+     *  le contenu d'une section va jusqu'au titre suivant. */
+    fun foldSections(page: ViewGroup) {
+        val kids = (0 until page.childCount).map { page.getChildAt(it) }
+        kids.forEachIndexed { i, v ->
+            val tag = v.tag as? String ?: return@forEachIndexed
+            if (v !is TextView || (tag != "fold" && tag != "open")) return@forEachIndexed
+            val body = kids.drop(i + 1).takeWhile { (it.tag as? String) != "fold" && (it.tag as? String) != "open" }
+            val title = v.text.toString().removePrefix("▾  ").removePrefix("▸  ")
+            var open = foldState[title] ?: (tag == "open")
+            fun apply() {
+                foldState[title] = open
+                v.text = (if (open) "▾  " else "▸  ") + title
+                body.forEach { it.visibility = if (open) View.VISIBLE else View.GONE }
+            }
+            v.isClickable = true
+            v.setOnClickListener { open = !open; apply() }
+            apply()
+        }
     }
 
     fun switch(ctx: Context, text: String, checked: Boolean, onChange: (Boolean) -> Unit) =
@@ -38,6 +85,8 @@ object Ui {
             this.text = text
             setTextColor(ctx.getColor(R.color.text))
             isChecked = checked
+            textSize = 15f
+            setPadding(0, dp(ctx, 8), 0, dp(ctx, 8))
             setOnCheckedChangeListener { _, on -> onChange(on) }
         }
 
@@ -47,6 +96,10 @@ object Ui {
             else com.google.android.material.R.attr.materialButtonStyle).apply {
             this.text = text
             isAllCaps = false
+            minHeight = dp(ctx, 52)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(ctx, 4); bottomMargin = dp(ctx, 4)
+            }
             setOnClickListener { onClick() }
         }
 

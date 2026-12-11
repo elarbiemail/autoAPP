@@ -326,6 +326,7 @@ class SetsController(
         buildScripts(box)
         buildData(box)
         buildProgramme(box)
+        Ui.foldSections(box)
     }
 
     // ------------------------------------------------------------------ Émissions
