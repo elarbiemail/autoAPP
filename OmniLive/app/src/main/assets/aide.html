@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aide — Omni Studio et Omni Live</title>
+<style>
+  :root { color-scheme: dark; --bg:#14141c; --card:#1e1e2a; --text:#ececf3; --muted:#a3a3b8; --accent:#ff3d7f; --accent2:#40c4ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font: 16px/1.6 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 28px 22px 18px; background: linear-gradient(135deg,#2a1030,#10203a); }
+  header h1 { margin:0; font-size: 26px; }
+  header p { margin:6px 0 0; color: var(--muted); }
+  nav { padding: 12px 22px; display:flex; flex-wrap:wrap; gap:8px; border-bottom:1px solid #2c2c3c; position:sticky; top:0; background:var(--bg); z-index:2; }
+  nav a { color: var(--accent2); text-decoration:none; font-size:14px; padding:4px 10px; border:1px solid #2c3c50; border-radius:14px; }
+  main { padding: 6px 22px 60px; max-width: 900px; }
+  h2 { margin-top: 38px; font-size: 21px; color: var(--accent); }
+  h3 { margin-top: 22px; font-size: 17px; }
+  .card { background: var(--card); border-radius: 12px; padding: 14px 18px; margin: 12px 0; }
+  kbd { background:#2d2d3d; border:1px solid #444; border-radius:5px; padding:1px 6px; font-size: 13px; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { text-align:left; padding: 6px 8px; border-bottom: 1px solid #2c2c3c; vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  .muted { color: var(--muted); }
+  .about { text-align:center; padding: 26px 18px; }
+  .about .name { font-size: 22px; font-weight: 700; margin: 8px 0; }
+  ol li, ul li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Omni Studio &amp; Omni Live</h1>
+  <p>Aide complète — diffuser, enregistrer et piloter vos directs depuis le Mac et le téléphone</p>
+</header>
+<nav>
+  <a href="#demarrer">Démarrer</a><a href="#scenes">Scènes</a><a href="#sources">Sources</a><a href="#apercu">Aperçu</a>
+  <a href="#audio">Audio</a><a href="#ia">Texte IA</a><a href="#diffusion">Diffusion</a><a href="#tiktok">TikTok</a>
+  <a href="#controle">Contrôle</a><a href="#telephone">Écran du téléphone</a><a href="#projection">Projection</a>
+  <a href="#reseau">Réseau</a><a href="#modes">Gaming / Tutoriel</a><a href="#habillage">Habillage</a>
+  <a href="#raccourcis">Raccourcis</a><a href="#depannage">Dépannage</a><a href="#apropos">À propos</a>
+</nav>
+<main>
+
+<h2 id="demarrer">1. Démarrer</h2>
+<div class="card">
+  <p><b>Omni Studio</b> (Mac) compose l'image : jeu, caméras, documents, textes, sons. Il diffuse et enregistre.<br>
+  <b>Omni Live</b> (Android) affiche cette image en plein écran sur le téléphone (pour le LIVE TikTok « Jeu mobile »), sert de télécommande et peut piloter le Mac.</p>
+  <ol>
+    <li>Lancez Omni Studio. Acceptez les autorisations : <i>Enregistrement de l'écran</i>, <i>Caméra</i>, <i>Micro</i>.</li>
+    <li>Installez Omni Live sur le téléphone (Paramètres › Destinations › téléphone Android, ou lien de téléchargement).</li>
+    <li>Appairez : dans Omni Live, <b>Réglages › Scanner le QR d'Omni Studio</b>. Une seule fois : ensuite le téléphone retrouve le Mac tout seul.</li>
+    <li>Le Mac et le téléphone doivent être sur le même réseau Wi-Fi (même « couche » de réseau).</li>
+  </ol>
+</div>
+
+<h2 id="scenes">2. Scènes</h2>
+<div class="card">
+  <p>Une scène est une composition (ex. « Jeu + caméra »). Passer d'une scène à l'autre se fait avec une transition.</p>
+  <ul>
+    <li><b>Nouvelle scène</b> : bouton <kbd>+</kbd> du panneau Scènes → « Scène vide » ou une <b>scène préconfigurée</b> (Gaming vertical, Tutoriel, Présentateur, Duo…) ou un de vos modèles.</li>
+    <li><b>Favorites ★</b> : cliquez l'étoile d'une scène. Seules les favorites s'affichent pour l'usage direct (liste, <kbd>⌘1</kbd>…<kbd>⌘9</kbd>, télécommande du téléphone). L'étoile en bas du panneau affiche toutes les scènes.</li>
+    <li>Clic droit sur une scène : renommer, dupliquer, enregistrer comme modèle, supprimer.</li>
+  </ul>
+</div>
+
+<h2 id="sources">3. Sources</h2>
+<div class="card">
+  <table>
+    <tr><th>Source</th><th>Usage</th></tr>
+    <tr><td>Capture de jeu / écran / application</td><td>Roblox ou toute fenêtre du Mac. Modes Gaming et Tutoriel dans l'inspecteur.</td></tr>
+    <tr><td>Caméra du Mac / carte de capture HDMI</td><td>Webcam, caméra Continuité de l'iPhone, boîtier HDMI (console, décodeur TV, datashow…).</td></tr>
+    <tr><td>Caméra du téléphone Android</td><td>Omni Live › Émettre › caméra → vers le Mac.</td></tr>
+    <tr><td>Télévision Android / Google TV</td><td>Écran de la TV par le débogage ADB réseau, ou Omni Live installé sur la TV.</td></tr>
+    <tr><td>Caméra réseau / flux</td><td>Caméras IP (RTSP), enregistreurs DVR/NVR, flux SRT, RTMP, HLS.</td></tr>
+    <tr><td>Document, diaporama</td><td>PowerPoint, Keynote, PDF, Word, Excel, dossier d'images (pages avec <kbd>⌘←</kbd> <kbd>⌘→</kbd>).</td></tr>
+    <tr><td>Image, texte, couleur, décor</td><td>Éléments fixes de la scène.</td></tr>
+    <tr><td>Zone de texte IA</td><td>Sous-titres automatiques, points clés, texte généré (voir § 6).</td></tr>
+    <tr><td>Vidéo, fichier audio</td><td>Lecture en boucle possible. Le son part dans le direct, pas dans les haut-parleurs.</td></tr>
+    <tr><td>Micro</td><td>Chaque micro (USB, Bluetooth, carte son) a sa piste dans le mixeur.</td></tr>
+    <tr><td>Modèle 3D</td><td>USDZ, OBJ, DAE qui tourne sur lui-même.</td></tr>
+  </table>
+  <h3>Rechercher sur le réseau</h3>
+  <p>Sources › <kbd>+</kbd> › <b>Rechercher sur le réseau (TV, caméras)</b>. Omni Studio trouve :</p>
+  <ul>
+    <li>les <b>TV et boîtiers Android</b> dont le débogage ADB est activé → l'écran de la TV devient une source ;</li>
+    <li>les <b>Google TV / Chromecast</b> et autres TV (Samsung, LG…) : elles s'annoncent mais n'envoient pas d'image. Pour les capturer : débogage ADB (TV Android) ou boîtier de capture HDMI ;</li>
+    <li>les <b>caméras IP</b> (port RTSP) : choisissez la marque pour le chemin, saisissez identifiant et mot de passe ;</li>
+    <li>les <b>enregistreurs DVR / NVR</b> : mode « Enregistreur », marque, nombre de canaux, flux principal ou secondaire → une caméra par canal, en mosaïque ;</li>
+    <li>les téléphones avec l'application <b>IP Webcam</b>.</li>
+  </ul>
+  <p class="muted">Pas trouvé ? Saisissez l'adresse IP à la main en bas de la fenêtre de recherche.</p>
+</div>
+
+<h2 id="apercu">4. Aperçu et édition</h2>
+<div class="card">
+  <ul>
+    <li>Cliquez un élément dans l'aperçu : 8 poignées pour redimensionner, glisser pour déplacer (aimantation et guides).</li>
+    <li>Barre flottante : plein cadre, ajuster au contenu, recadrer, miroir, rotation, verrouiller, masquer.</li>
+    <li><b>Ajuster tous les éléments à l'écran</b> : menu Scènes (<kbd>⇧⌘F</kbd>).</li>
+    <li><b>Agrandir l'aperçu</b> : bouton <kbd>⇤</kbd> d'un panneau pour le réduire en bande, poignée au-dessus des panneaux pour changer leur hauteur, boutons en haut à droite pour masquer les panneaux du bas (<kbd>⌥⌘B</kbd>), l'inspecteur (<kbd>⌥⌘I</kbd>) ou tout (<kbd>⌥⌘F</kbd>).</li>
+  </ul>
+</div>
+
+<h2 id="audio">5. Audio</h2>
+<div class="card">
+  <ul>
+    <li>Mixeur : volume et coupure de chaque piste (micro du Mac, jeu, micros ajoutés, vidéos, musiques).</li>
+    <li>Effets de voix du micro du Mac : réduction de bruit, égaliseur, compresseur, porte de bruit, réverbération, écho, hauteur.</li>
+  </ul>
+</div>
+
+<h2 id="ia">6. Zone de texte IA</h2>
+<div class="card">
+  <p>Ajoutez la source <b>Zone de texte IA</b>, puis choisissez son contenu dans l'inspecteur :</p>
+  <ul>
+    <li><b>Sous-titres en direct</b> : ce qui est dit au micro s'affiche en bas de l'image (français, arabe, anglais, espagnol…). La reconnaissance se fait sur le Mac quand la langue est disponible hors ligne.</li>
+    <li><b>Points clés</b> : toutes les 30 secondes, l'IA résume ce qui a été dit en 3 points.</li>
+    <li><b>Texte généré</b> : écrivez une consigne (« un titre accrocheur pour mon live Roblox »), l'IA rédige le texte.</li>
+  </ul>
+  <p class="muted">Points clés et texte généré utilisent Apple Intelligence (Mac Apple Silicon, à activer dans Réglages Système › Apple Intelligence et Siri). La première fois, autorisez la reconnaissance vocale.</p>
+</div>
+
+<h2 id="diffusion">7. Diffusion et enregistrement</h2>
+<div class="card">
+  <ul>
+    <li><b>Démarrer le direct</b> envoie le programme vers les destinations activées (TikTok, YouTube, Twitch, Facebook, RTMP…). Réglages : Paramètres › Destinations.</li>
+    <li>Le <b>téléphone Android</b> reçoit toujours l'image, même sans direct.</li>
+    <li><b>Lien navigateur</b> : pour regarder sur un autre appareil du réseau (ou par Internet avec le lien public).</li>
+    <li><b>Enregistrer</b> crée un fichier vidéo sur le Mac. <b>Capture d'écran</b> enregistre une image PNG.</li>
+  </ul>
+</div>
+
+<h2 id="tiktok">8. LIVE TikTok « Jeu mobile »</h2>
+<div class="card">
+  <ol>
+    <li>Sur le Mac : lancez le jeu (Roblox…) et choisissez une scène, par exemple « Gaming vertical ».</li>
+    <li>Sur le téléphone : Omni Live affiche le jeu en plein écran.</li>
+    <li>Ouvrez TikTok › <b>+</b> › <b>LIVE</b> › <b>Jeu mobile</b> › Commencer le LIVE.</li>
+    <li>Revenez dans Omni Live : TikTok diffuse l'écran du téléphone, donc le jeu du Mac.</li>
+  </ol>
+</div>
+
+<h2 id="controle">9. Contrôle du Mac depuis le téléphone</h2>
+<div class="card">
+  <p>Omni Live › Télécommande › <b>Toucher l'image = souris du Mac</b>. Zone pilotée : la <b>fenêtre capturée</b> (le jeu, même déplacé) ou <b>l'écran entier</b>.</p>
+  <table>
+    <tr><th>Geste</th><th>Action sur le Mac</th></tr>
+    <tr><td>Toucher</td><td>Clic</td></tr>
+    <tr><td>Double toucher</td><td>Double-clic</td></tr>
+    <tr><td>Appui long</td><td>Clic droit</td></tr>
+    <tr><td>Glisser</td><td>Déplacer le pointeur</td></tr>
+    <tr><td>Deux doigts</td><td>Défiler</td></tr>
+    <tr><td>Pincer</td><td>Zoom sur l'image</td></tr>
+    <tr><td>Appui long sur ☰</td><td>Changer de zone pilotée</td></tr>
+  </table>
+  <p class="muted">Sur le Mac, une seule fois : Réglages Système › Confidentialité et sécurité › Accessibilité › cochez Omni Studio.</p>
+</div>
+
+<h2 id="telephone">10. Écran du téléphone sur le Mac</h2>
+<div class="card">
+  <p>Menu Direct › <b>Écran du téléphone</b> (<kbd>⇧⌘T</kbd>) : l'écran du téléphone s'ouvre dans une fenêtre du Mac. Souris = doigt, clic droit = retour, molette = défiler, clavier = saisie.</p>
+  <ul>
+    <li><b>USB</b> : branchez le téléphone, acceptez « Autoriser le débogage USB ».</li>
+    <li><b>Wi-Fi</b> : Options pour les développeurs › Débogage sans fil, saisissez IP et port (la première fois : code d'association).</li>
+    <li>Pour afficher les Options pour les développeurs : Paramètres › À propos › touchez 7 fois « Numéro de build ».</li>
+  </ul>
+</div>
+
+<h2 id="projection">11. Projection (datashow)</h2>
+<div class="card">
+  <p>Menu Direct › <b>Projection (datashow)</b> (<kbd>⇧⌘P</kbd>) :</p>
+  <ul>
+    <li><b>Projecteur branché</b> (HDMI, USB-C) ou <b>AirPlay</b> (Centre de contrôle › Recopie de l'écran, en écran séparé) : choisissez l'écran → « Projeter en plein écran ». <kbd>Échap</kbd> pour arrêter.</li>
+    <li><b>Projecteur réseau DLNA</b> : « Rechercher sur le réseau » → « Projeter ». Selon le modèle, la lecture d'un direct n'est pas toujours possible.</li>
+    <li><b>Projecteur Android</b> : installez Omni Live. <b>Avec navigateur</b> : ouvrez le lien affiché.</li>
+  </ul>
+</div>
+
+<h2 id="reseau">12. Réseau</h2>
+<div class="card">
+  <ul>
+    <li>Le téléphone lit l'image du Mac sur le réseau local (port 8554). Il doit être sur le même réseau.</li>
+    <li>Réseau d'invités ou autre « couche » : connectez les deux appareils au même Wi-Fi, ou utilisez le lien public.</li>
+    <li>macOS peut demander l'autorisation « Réseau local » : acceptez-la.</li>
+  </ul>
+</div>
+
+<h2 id="modes">13. Mode Gaming et mode Tutoriel</h2>
+<div class="card">
+  <ul>
+    <li><b>Gaming</b> : 60 images/s, image du jeu sans effet, plein cadre en vertical. Scène préconfigurée « Gaming vertical (TikTok) ».</li>
+    <li><b>Tutoriel</b> : pointeur agrandi avec halo, ondes aux clics, raccourcis clavier affichés à l'écran. Scène préconfigurée « Tutoriel (écran + caméra ronde) ».</li>
+  </ul>
+</div>
+
+<h2 id="habillage">14. Habillage, émissions et scripts</h2>
+<div class="card">
+  <ul>
+    <li>Badge EN DIRECT, titres, bandeaux, noms des invités, compte à rebours, pause, programme « À l'antenne / À suivre ».</li>
+    <li>Données depuis Google Sheets ou CSV.</li>
+    <li><b>Omni Scripts</b> : une action par ligne (ex. <i>nom 1 · attendre 8 · titre "Texte" · transition rideau</i>), lancés depuis la télécommande.</li>
+  </ul>
+</div>
+
+<h2 id="raccourcis">15. Raccourcis clavier (Mac)</h2>
+<div class="card">
+  <table>
+    <tr><td><kbd>⇧⌘L</kbd></td><td>Démarrer / arrêter le direct</td></tr>
+    <tr><td><kbd>⇧⌘R</kbd></td><td>Enregistrer</td></tr>
+    <tr><td><kbd>⇧⌘S</kbd></td><td>Capture d'écran (PNG)</td></tr>
+    <tr><td><kbd>⇧⌘T</kbd></td><td>Écran du téléphone</td></tr>
+    <tr><td><kbd>⇧⌘P</kbd></td><td>Projection (datashow)</td></tr>
+    <tr><td><kbd>⌘1</kbd> … <kbd>⌘9</kbd></td><td>Scènes favorites</td></tr>
+    <tr><td><kbd>⌘←</kbd> <kbd>⌘→</kbd></td><td>Page précédente / suivante du diaporama</td></tr>
+    <tr><td><kbd>⇧⌘F</kbd></td><td>Ajuster tous les éléments à l'écran</td></tr>
+    <tr><td><kbd>⌥⌘B</kbd> <kbd>⌥⌘I</kbd> <kbd>⌥⌘F</kbd></td><td>Panneaux du bas / inspecteur / aperçu agrandi</td></tr>
+    <tr><td>Élément sélectionné</td><td><kbd>flèches</kbd> déplacer · <kbd>F</kbd> plein cadre · <kbd>A</kbd> ajuster au contenu · <kbd>C</kbd> recadrer · <kbd>M</kbd> miroir · <kbd>R</kbd> rotation · <kbd>L</kbd> verrouiller · <kbd>H</kbd> masquer · <kbd>⌫</kbd> retirer · <kbd>Échap</kbd> désélectionner</td></tr>
+  </table>
+</div>
+
+<h2 id="depannage">16. Dépannage</h2>
+<div class="card">
+  <table>
+    <tr><th>Problème</th><th>Solution</th></tr>
+    <tr><td>Écran noir pour le jeu</td><td>Réglages Système › Confidentialité › Enregistrement de l'écran › Omni Studio coché, puis relancer l'app.</td></tr>
+    <tr><td>« Flux interrompu » sur le téléphone</td><td>Même Wi-Fi pour les deux appareils ; « Relancer le flux vidéo » dans Omni Live ; vérifier que Omni Studio est ouvert.</td></tr>
+    <tr><td>« Contrôle refusé »</td><td>Accessibilité : cocher Omni Studio, relancer. Toucher l'image de la fenêtre capturée ou choisir « Écran entier ».</td></tr>
+    <tr><td>Rien trouvé sur le réseau</td><td>Accepter l'autorisation « Réseau local » ; appareil allumé et sur le même réseau ; saisie manuelle de l'IP.</td></tr>
+    <tr><td>Caméra IP noire</td><td>Vérifier marque/chemin, identifiant et mot de passe ; essayer le flux secondaire.</td></tr>
+    <tr><td>TV Netflix ou chaînes noires</td><td>Contenus protégés (HDCP/DRM) : impossible à capturer.</td></tr>
+    <tr><td>Sous-titres absents</td><td>Autoriser la reconnaissance vocale ; vérifier le micro choisi et la langue.</td></tr>
+  </table>
+</div>
+
+<h2 id="apropos">17. À propos</h2>
+<div class="card about">
+  <div style="font-size:42px">🎬</div>
+  <div class="name">Omni Studio &amp; Omni Live</div>
+  <div>Version 2.0</div>
+  <p style="margin-top:14px">Application conçue par<br><b style="font-size:19px">El Arbi EL ADLOUNI</b></p>
+  <p class="muted">Studio de direct et d'enregistrement pour Mac, télécommande et diffusion pour Android.</p>
+</div>
+
+</main>
+</body>
+</html>

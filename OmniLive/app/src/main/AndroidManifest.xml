@@ -76,6 +76,12 @@
         </activity>
 
         <activity
+            android:name=".HelpActivity"
+            android:exported="false"
+            android:label="Aide"
+            android:theme="@style/Theme.OmniLive.Settings" />
+
+        <activity
             android:name=".WebLoginActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden"

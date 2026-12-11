@@ -997,6 +997,9 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
             remoteScriptsBox = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
             addView(remoteScriptsBox)
         })
+        box.addView(Ui.buttonRow(this,
+            Ui.button(this, "❓ Aide") { startActivity(Intent(this, HelpActivity::class.java)) },
+            Ui.button(this, "ℹ︎ À propos") { startActivity(Intent(this, HelpActivity::class.java).putExtra("anchor", "apropos")) }))
         box.addView(Ui.fold(this, "Aide des gestes") {
             addView(Ui.label(this@MainActivity, "Toucher = clic\nDouble toucher = double clic\nAppui long = clic droit\nGlisser = déplacer\nDeux doigts = défiler\nPincer = zoom\nAppui long sur ☰ = changer de zone pilotée", true))
         })
@@ -1205,6 +1208,7 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
         Kind("image", "🖼 Image"),
         Kind("decor", "🎭 Décor de plateau"),
         Kind("text", "🔤 Texte"),
+        Kind("aiText", "🤖 Zone de texte IA (sous-titres automatiques…)"),
         Kind("media", "🎬 Vidéo"),
         Kind("color", "🎨 Couleur unie"),
         Kind("microphone", "🎙 Micro (USB, Bluetooth, carte son…)"),
@@ -1270,6 +1274,14 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
                             req.put("deviceID", list[i].optString("id")).put("name", list[i].optString("name").take(30)); send()
                         }.setNegativeButton("Annuler", null).show()
                 }
+            }
+            "aiText" -> {
+                val modes = arrayOf("captions" to "Sous-titres en direct", "summary" to "Points clés (résumé IA)", "prompt" to "Texte généré par l'IA")
+                MaterialAlertDialogBuilder(this).setTitle("Zone de texte IA").setItems(modes.map { it.second }.toTypedArray()) { _, i ->
+                    req.put("target", modes[i].first)
+                    if (modes[i].first == "prompt") ask("Consigne pour l'IA", "Ex. : un titre accrocheur pour mon live", "") { p -> req.put("url", p); send() }
+                    else send()
+                }.setNegativeButton("Annuler", null).show()
             }
             "document", "folder", "image", "media", "audio", "model3d" -> {
                 send()

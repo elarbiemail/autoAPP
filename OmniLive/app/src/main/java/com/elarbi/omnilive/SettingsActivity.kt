@@ -39,6 +39,10 @@ class SettingsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         b = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(b.root)
+        b.btnHelp.setOnClickListener { startActivity(android.content.Intent(this, HelpActivity::class.java)) }
+        b.btnAbout.setOnClickListener {
+            startActivity(android.content.Intent(this, HelpActivity::class.java).putExtra("anchor", "apropos"))
+        }
         val p = Prefs(this)
         b.btnScan.setOnClickListener {
             scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
