@@ -204,6 +204,23 @@ class SetsController(
         "gaming" to "Gaming", "sport" to "Sport", "culture" to "Culture / éducation",
         "minimal" to "Studio minimaliste", "fete" to "Soirée / fête", "none" to "Aucun décor")
     private val themes = listOf("rouge", "bleu", "or", "vert", "violet", "tiktok", "blanc")
+    /** Animations à effets jouées par Omni Studio par-dessus l'image. */
+    val effects = listOf(
+        "lion" to "🦁 Lion qui rugit", "dragon" to "🐉 Dragon", "cheval" to "🐎 Cheval au galop", "chat" to "🐱 Chat qui miaule",
+        "voiture" to "🏎 Voiture", "train" to "🚄 Train", "fusee" to "🚀 Fusée", "pluie" to "🌧 Pluie et éclairs",
+        "arbre" to "🌳 Arbre qui pousse", "fleurs" to "🌸 Fleurs", "cube" to "🎲 Logo qui tournoie", "feux" to "🎆 Feux d'artifice",
+        "coeurs" to "💖 Cœurs", "etoiles" to "🌠 Étoiles filantes", "neige" to "❄️ Neige", "ballons" to "🎈 Ballons",
+        "pieces" to "🪙 Pièces d'or")
+
+    fun playFx(key: String) = obs.request("OmniPlayEffect", JSONObject().put("type", key))
+
+    /** Grille de boutons d'animations (2 par ligne). */
+    fun effectButtons(box: LinearLayout) {
+        effects.chunked(2).forEach { row ->
+            box.addView(Ui.buttonRow(act, *row.map { (k, t) -> Ui.button(act, t) { playFx(k) } }.toTypedArray()))
+        }
+    }
+
     /** Motifs décoratifs autour des titres (même liste qu'Omni Studio). */
     private val motifs = listOf(
         "" to "Aucun", "lignes" to "Lignes élégantes", "coins" to "Coins / crochets", "etoiles" to "Étoiles scintillantes",
@@ -277,6 +294,8 @@ class SetsController(
             motifs.indexOfFirst { it.first == str("motif") }.coerceAtLeast(0)) {
             update { put("motif", motifs[it].first) }; saveShow { put("motif", motifs[it].first) }
         })
+        box.addView(Ui.subTitle(act, "Animations"))
+        effectButtons(box)
         box.addView(Ui.buttonRow(act,
             Ui.button(act, "Importer un décor") { pickDecor?.invoke() },
             Ui.button(act, "Retirer l'image") {
