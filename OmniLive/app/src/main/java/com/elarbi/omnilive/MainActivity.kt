@@ -1252,9 +1252,9 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
                         }.setNegativeButton("Annuler", null).show()
                 }
             }
-            "network" -> ask("Caméra réseau / flux", "Adresse (rtsp://, srt://, https://…m3u8)", "rtsp://") { u -> req.put("url", u); send() }
+            "network" -> chooseScan(k) { ask("Caméra réseau / flux", "Adresse (rtsp://, srt://, https://…m3u8)", "rtsp://") { u -> req.put("url", u); send() } }
             "text" -> ask("Texte", "Texte à afficher", "") { t -> req.put("text", t).put("name", t.take(24)); send() }
-            "tv" -> ask("Télévision Android", "Adresse IP de la TV (vide = émetteur Omni Live)", "") { a -> req.put("tvAddress", a); send() }
+            "tv" -> chooseScan(k) { ask("Télévision Android", "Adresse IP de la TV (vide = émetteur Omni Live)", "") { a -> req.put("tvAddress", a); send() } }
             "decor" -> {
                 val decors = arrayOf("news", "talk", "podcast", "gaming", "sport", "culture", "minimal", "fete")
                 MaterialAlertDialogBuilder(this).setTitle("Décor").setItems(decors) { _, i -> req.put("decor", decors[i]); send() }
@@ -1277,6 +1277,52 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
             }
             else -> send()
         }
+    }
+
+    /** TV ou caméra : rechercher sur le réseau du Mac, ou saisir l'adresse à la main. */
+    private fun chooseScan(k: Kind, manual: () -> Unit) {
+        MaterialAlertDialogBuilder(this).setTitle(k.title)
+            .setItems(arrayOf("🔍 Rechercher sur le réseau", "✏️ Saisir l'adresse")) { _, i -> if (i == 0) scanNetwork() else manual() }
+            .setNegativeButton("Annuler", null).show()
+    }
+
+    /** Le Mac balaie le réseau local (TV Android, caméras IP, IP Webcam…) ; on ajoute l'appareil choisi. */
+    private fun scanNetwork() {
+        val wait = MaterialAlertDialogBuilder(this).setTitle("Recherche sur le réseau…")
+            .setMessage("Le Mac cherche les télévisions et caméras (environ 10 secondes).").setCancelable(true).show()
+        obs.request("OmniScanNetwork") { r ->
+            val arr = r.data.optJSONArray("devices")
+            val list = (0 until (arr?.length() ?: 0)).map { arr!!.getJSONObject(it) }
+            ui.post {
+                wait.dismiss()
+                if (list.isEmpty()) {
+                    MaterialAlertDialogBuilder(this).setTitle("Rien trouvé")
+                        .setMessage(r.data.optString("message").ifEmpty { "Aucune source vidéo trouvée sur le réseau." })
+                        .setPositiveButton("OK", null).show()
+                    return@post
+                }
+                val labels = list.map { d ->
+                    val name = d.optString("name").let { if (it.isEmpty()) d.optString("host") else it + " — " + d.optString("host") }
+                    d.optString("title") + "\n" + name
+                }
+                MaterialAlertDialogBuilder(this).setTitle("Appareils trouvés")
+                    .setItems(labels.toTypedArray()) { _, i -> addFound(list[i]) }
+                    .setNegativeButton("Fermer", null).show()
+            }
+        }
+    }
+
+    private fun addFound(d: JSONObject) {
+        val kind = d.optString("sourceKind")
+        if (kind.isEmpty()) {
+            MaterialAlertDialogBuilder(this).setTitle(d.optString("title")).setMessage(d.optString("detail"))
+                .setPositiveButton("OK", null).show(); return
+        }
+        val req = JSONObject().put("kind", kind)
+        if (d.optString("name").isNotEmpty()) req.put("name", d.optString("name").take(30))
+        fun send() = obs.request("OmniAddSource", req) { r -> done(r, "Source ajoutée"); ui.post { loadItems(); loadAudio() } }
+        if (kind == "tv") { req.put("tvAddress", d.optString("host")); send() }
+        else ask("Adresse du flux", "Complétez le chemin et, si besoin, identifiant:motdepasse@", d.optString("url")) { u -> req.put("url", u); send() }
     }
 
     private fun addObsSource(k: Kind) {
