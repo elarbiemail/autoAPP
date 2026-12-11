@@ -20,6 +20,23 @@ class Prefs(context: Context) {
     var caching: Int
         get() = sp.getInt("caching", 300)
         set(v) = sp.edit().putInt("caching", v.coerceIn(150, 2000)).apply()
+    /** Accès par Internet (tunnels d'Omni Studio) : vidéo https://…, contrôle wss://… */
+    var remoteVideo: String
+        get() = sp.getString("remoteVideo", "")!!
+        set(v) = sp.edit().putString("remoteVideo", v).apply()
+    var remoteControl: String
+        get() = sp.getString("remoteControl", "")!!
+        set(v) = sp.edit().putString("remoteControl", v).apply()
+    /** 0 = automatique, 1 = réseau local seulement, 2 = Internet seulement */
+    var netMode: Int
+        get() = sp.getInt("netMode", 0)
+        set(v) = sp.edit().putInt("netMode", v).apply()
+    /** Connexion actuelle par Internet (choisie automatiquement). */
+    var viaInternet: Boolean
+        get() = sp.getBoolean("viaInternet", false)
+        set(v) = sp.edit().putBoolean("viaInternet", v).apply()
+    val remoteReady: Boolean get() = remoteVideo.isNotEmpty() && remoteControl.isNotEmpty()
+
     var customUrl: String
         get() = sp.getString("customUrl", "")!!.trim()
         set(v) = sp.edit().putString("customUrl", v.trim()).apply()
@@ -68,7 +85,8 @@ class Prefs(context: Context) {
 
     val streamUrl: String
         get() = customUrl.ifEmpty {
-            if (omniStudio) "rtsp://$host:$rtspPort/$rtspPath" else "srt://$host:$srtPort"
+            if (omniStudio && viaInternet && remoteVideo.isNotEmpty()) "${remoteVideo.trimEnd('/')}/omni/jeu/index.m3u8"
+            else if (omniStudio) "rtsp://$host:$rtspPort/$rtspPath" else "srt://$host:$srtPort"
         }
 
     val configured: Boolean get() = host.isNotEmpty() || customUrl.isNotEmpty()

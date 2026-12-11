@@ -38,11 +38,14 @@ class ObsClient(private val listener: Listener) {
     @Volatile var state: State = State.DISCONNECTED
         private set
 
-    fun connect(host: String, port: Int, password: String) {
+    fun connect(host: String, port: Int, password: String) = connectUrl("ws://$host:$port", password)
+
+    /** Connexion par adresse complète (ws:// en réseau local, wss:// par Internet). */
+    fun connectUrl(url: String, password: String) {
         disconnect()
         this.password = password
         setState(State.CONNECTING)
-        val req = Request.Builder().url("ws://$host:$port").build()
+        val req = Request.Builder().url(url).build()
         socket = http.newWebSocket(req, object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) = handle(webSocket, text)
 

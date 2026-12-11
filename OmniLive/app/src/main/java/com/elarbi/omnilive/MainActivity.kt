@@ -218,6 +218,7 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
     }
 
     private fun restartAll() {
+        lanFailures = 0; netFailures = 0
         if (::b.isInitialized) buildTikTokHelp()
         releaseVideo()
         obs.disconnect()
@@ -256,7 +257,7 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
         }
         val media = Media(vlc, Uri.parse(prefs.streamUrl)).apply {
             setHWDecoderEnabled(true, false)
-            addOption(":network-caching=$caching")
+            addOption(":network-caching=" + (if (prefs.viaInternet) maxOf(caching, 1500) else caching))
             if (prefs.streamUrl.startsWith("rtsp")) addOption(":rtsp-tcp")
         }
         mp.media = media
@@ -541,11 +542,32 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
 
     // ---------------------------------------------------------------- OBS
 
+    /** Échecs successifs en réseau local (mode automatique → bascule sur Internet). */
+    private var lanFailures = 0
+    private var netFailures = 0
+
+    private fun onLocalNetwork(): Boolean {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
+    }
+
     private fun connectObs() {
         ui.removeCallbacks(retryObs)
         val host = prefs.host
-        if (host.isEmpty()) return
-        obs.connect(host, prefs.wsPort, prefs.password)
+        if (host.isEmpty() && !prefs.remoteReady) return
+        val internet = prefs.remoteReady && when (prefs.netMode) {
+            1 -> false
+            2 -> true
+            else -> host.isEmpty() || !onLocalNetwork() || lanFailures >= 2
+        }
+        if (internet != prefs.viaInternet) {
+            prefs.viaInternet = internet
+            if (prefs.omniStudio) startVideo()
+        }
+        if (internet) obs.connectUrl(prefs.remoteControl, prefs.password)
+        else obs.connect(host, prefs.wsPort, prefs.password)
     }
 
     override fun onStateChanged(state: ObsClient.State, message: String?) {
@@ -553,6 +575,7 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
             renderObsStatus(message)
             when (state) {
                 ObsClient.State.CONNECTED -> {
+                    if (prefs.viaInternet) netFailures = 0 else lanFailures = 0
                     obs.request("GetVersion") { r ->
                         val omni = r.ok && r.data.optString("obsVersion").contains("Omni", ignoreCase = true)
                         ui.post { isOmni = omni; onBackendKnown() }
@@ -562,9 +585,12 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
                 }
                 ObsClient.State.DISCONNECTED -> {
                     clearObsLists()
-                    if (resumed && prefs.host.isNotEmpty()) {
+                    // Mode automatique : après 2 échecs en local on passe par Internet,
+                    // et de temps en temps on retente le réseau local.
+                    if (prefs.viaInternet) { if (++netFailures >= 4) { netFailures = 0; lanFailures = 0 } } else lanFailures++
+                    if (resumed && (prefs.host.isNotEmpty() || prefs.remoteReady)) {
                         ui.removeCallbacks(retryObs)
-                        ui.postDelayed(retryObs, 5000)
+                        ui.postDelayed(retryObs, 3000)
                     }
                 }
                 ObsClient.State.AUTH_FAILED -> clearObsLists()
@@ -575,7 +601,8 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
 
     private fun renderObsStatus(message: String?) {
         val (text, color) = when (obs.state) {
-            ObsClient.State.CONNECTED -> ("● " + (if (isOmni) "Omni Studio" else "OBS") + " connecté (${prefs.host})") to R.color.ok
+            ObsClient.State.CONNECTED -> ("● " + (if (isOmni) "Omni Studio" else "OBS") + " connecté " +
+                (if (prefs.viaInternet) "(🌍 par Internet)" else "(${prefs.host})")) to R.color.ok
             ObsClient.State.CONNECTING -> "● Connexion à OBS…" to R.color.warn
             ObsClient.State.AUTH_FAILED -> "● Mot de passe OBS refusé — vérifiez les réglages" to R.color.err
             ObsClient.State.DISCONNECTED ->

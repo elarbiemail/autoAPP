@@ -24,6 +24,8 @@ object Pairing {
         p.rtspPort = o.optInt("rtsp", 8554)
         p.rtspPath = o.optString("path", "jeu")
         p.password = o.optString("pw")
+        p.remoteVideo = o.optString("rv")
+        p.remoteControl = o.optString("rc")
         p.customUrl = ""
         p.pairedId = o.optString("id")
         p.pairedName = o.optString("name", "Mac")

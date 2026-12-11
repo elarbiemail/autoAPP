@@ -33,6 +33,9 @@ class SettingsActivity : AppCompatActivity() {
         b.etPassword.setText(p.password)
         b.etCaching.setText(p.caching.toString())
         b.etUrl.setText(p.customUrl)
+        b.rgNet.check(when (p.netMode) { 1 -> R.id.rbLocal; 2 -> R.id.rbNet; else -> R.id.rbAuto })
+        b.tvRemote.text = if (p.remoteReady) "🌍 Accès par Internet disponible (reçu avec le QR)." else
+            "Pour l'accès par Internet : sur le Mac, Paramètres › Téléphone › activez « Accès par Internet », puis rescannez le QR."
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,6 +59,7 @@ class SettingsActivity : AppCompatActivity() {
             p.password = b.etPassword.text.toString()
             p.caching = b.etCaching.text.toString().toIntOrNull() ?: 300
             p.customUrl = b.etUrl.text.toString()
+            p.netMode = when (b.rgNet.checkedRadioButtonId) { R.id.rbLocal -> 1; R.id.rbNet -> 2; else -> 0 }
             setResult(RESULT_OK)
             finish()
         }

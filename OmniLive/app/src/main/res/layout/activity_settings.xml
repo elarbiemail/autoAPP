@@ -83,6 +83,20 @@
                 android:layout_height="wrap_content" android:inputType="textUri" />
         </com.google.android.material.textfield.TextInputLayout>
 
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="22dp" android:text="Connexion au Mac"
+            android:textColor="@color/accent" android:textSize="14sp" android:textStyle="bold" />
+        <RadioGroup android:id="@+id/rgNet" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <RadioButton android:id="@+id/rbAuto" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="Automatique (réseau local, sinon Internet)" />
+            <RadioButton android:id="@+id/rbLocal" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="Réseau local seulement (même Wi-Fi)" />
+            <RadioButton android:id="@+id/rbNet" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="Par Internet (4G, autre Wi-Fi)" />
+        </RadioGroup>
+        <TextView android:id="@+id/tvRemote" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="@color/muted" android:textSize="12sp" />
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnSave"
             android:layout_width="match_parent" android:layout_height="wrap_content"
