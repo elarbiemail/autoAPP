@@ -83,11 +83,43 @@ class ServicesActivity : AppCompatActivity() {
         box.addView(Ui.subTitle(this, "Se connecter aux services (navigateur intégré)"))
         services.forEach { s ->
             val k = keyPref(this, s.id)
+            box.addView(Ui.label(this, s.title + if (k.isEmpty()) "" else "  ·  clé enregistrée ✓"))
             box.addView(Ui.buttonRow(this,
-                Ui.button(this, "🌐 ${s.title}", tonal = false) { openBrowser(s) },
-                Ui.button(this, if (k.isEmpty()) "Pas de clé" else "Clé ✓ (effacer)") { saveKey(this, s.id, ""); recreate() }))
+                Ui.button(this, "Navigateur du téléphone", tonal = false) { openExternal(s) },
+                Ui.button(this, "Navigateur intégré") { openBrowser(s) },
+                Ui.button(this, if (k.isEmpty()) "Pas de clé" else "Effacer") { saveKey(this, s.id, ""); recreate() }))
         }
-        box.addView(Ui.label(this, "Connectez-vous une fois (session conservée), ouvrez la page de la clé, puis « Détecter » ou collez-la. La clé sert à émettre directement depuis ce téléphone (📡 Émettre › Service).", true))
+        box.addView(Ui.label(this, "« Navigateur du téléphone » : connectez-vous dans votre navigateur habituel (Chrome…), copiez la clé de diffusion, puis revenez dans Omni Live : la clé copiée est détectée et proposée à l'enregistrement.\n« Navigateur intégré » : la session reste dans Omni Live ; « Détecter la clé » la lit sur la page. La clé sert à émettre directement depuis ce téléphone (📡 Émettre › Service).", true))
+    }
+
+    /** Service ouvert dans le navigateur du téléphone : au retour, on regarde le presse-papiers. */
+    private var waitingFor: Service? = null
+
+    private fun openExternal(s: Service) {
+        waitingFor = s
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(s.dashboard))) }
+            .onFailure { waitingFor = null; Toast.makeText(this, "Aucun navigateur trouvé", Toast.LENGTH_LONG).show() }
+    }
+
+    // Le presse-papiers n'est lisible que lorsque l'app a le focus (Android 10+) : d'où ce moment-là.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        val s = waitingFor ?: return
+        if (!hasFocus) return
+        waitingFor = null
+        val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val text = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
+        val key = s.keyRegex?.let { Regex(it).find(text)?.value }
+            ?: text.takeIf { it.length in 8..300 && !it.contains(' ') && !it.startsWith("http") }
+        if (key == null) {
+            Toast.makeText(this, "De retour. Copiez la clé de diffusion sur la page du service pour l'enregistrer ici.", Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(s.title)
+            .setMessage("Clé détectée dans le presse-papiers :\n${key.take(6)}…${key.takeLast(4)}\n\nL'enregistrer pour ce service ?")
+            .setPositiveButton("Enregistrer") { _, _ -> saveKey(this, s.id, key); recreate() }
+            .setNegativeButton("Non", null).show()
     }
 
     private fun openBrowser(s: Service) {
@@ -96,7 +128,7 @@ class ServicesActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (resumedOnce) recreate() else resumedOnce = true   // rafraîchit « Clé ✓ » au retour
+        if (waitingFor == null && resumedOnce) recreate() else resumedOnce = true   // rafraîchit « Clé ✓ » au retour
     }
     private var resumedOnce = false
 }
