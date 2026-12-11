@@ -40,6 +40,10 @@ class Prefs(context: Context) {
     var controlScreen: Boolean
         get() = sp.getBoolean("controlScreen", false)
         set(v) = sp.edit().putBoolean("controlScreen", v).apply()
+    /** Onglet Scènes : n'afficher que les favorites. */
+    var onlyFavScenes: Boolean
+        get() = sp.getBoolean("onlyFavScenes", true)
+        set(v) = sp.edit().putBoolean("onlyFavScenes", v).apply()
     var lastTab: Int
         get() = sp.getInt("lastTab", 0)
         set(v) = sp.edit().putInt("lastTab", v).apply()

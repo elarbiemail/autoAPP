@@ -65,6 +65,9 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
     /** Connecté à Omni Studio (et non à OBS Studio) : commandes en plus (modèles, destinations…). */
     private var isOmni = false
     private var sceneNames: List<String> = emptyList()
+    private var favScenes: Set<String> = emptySet()
+    /** Scènes d'usage direct : les favorites, ou toutes s'il n'y en a aucune. */
+    private val directScenes get() = sceneNames.filter { it in favScenes }.ifEmpty { sceneNames }
     private val pages by lazy { listOf(b.pageRemote, b.pageLive, b.pageScenes, b.pageSources, b.pageSets) }
     private val navIds by lazy { listOf(R.id.nav_remote, R.id.nav_live, R.id.nav_scenes, R.id.nav_sources, R.id.nav_sets) }
     private val refreshDest = object : Runnable {
@@ -636,17 +639,33 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
             val arr = r.data.optJSONArray("scenes") ?: return@request
             // OBS renvoie les scènes de bas en haut : on remet l'ordre de l'interface.
             val names = (arr.length() - 1 downTo 0).map { arr.getJSONObject(it).optString("sceneName") }
+            val favs = (0 until arr.length()).map { arr.getJSONObject(it) }.filter { it.optBoolean("omniFavorite") }.map { it.optString("sceneName") }.toSet()
             val current = r.data.optString("currentProgramSceneName")
             ui.post {
                 currentScene = current
                 sceneNames = names
+                favScenes = favs
                 b.scenesBox.removeAllViews()
-                names.forEach { name ->
+                if (isOmni) {
+                    b.scenesBox.addView(Ui.switch(this, "★ Favorites seulement", prefs.onlyFavScenes) { prefs.onlyFavScenes = it; loadScenes() })
+                    if (favs.isEmpty()) b.scenesBox.addView(hint("Touchez ☆ pour garder une scène en favori."))
+                }
+                val list = if (isOmni && prefs.onlyFavScenes) directScenes else names
+                list.forEach { name ->
                     val btn = MaterialButton(this).apply {
                         text = name
                         isAllCaps = false
                         tag = name
+                        minHeight = Ui.dp(this@MainActivity, 52)
                         setOnClickListener { sets.switchScene(name) }
+                    }
+                    val star = MaterialButton(this, null, com.google.android.material.R.attr.materialIconButtonStyle).apply {
+                        text = if (name in favs) "★" else "☆"
+                        textSize = 18f
+                        visibility = if (isOmni) View.VISIBLE else View.GONE
+                        setOnClickListener {
+                            obs.request("OmniSetSceneFavorite", JSONObject().put("sceneName", name).put("favorite", name !in favs)) { ui.post { loadScenes() } }
+                        }
                     }
                     val more = MaterialButton(this, null, com.google.android.material.R.attr.materialIconButtonStyle).apply {
                         text = "⋮"
@@ -655,6 +674,7 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
+                        addView(star)
                         addView(btn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                         addView(more)
                     }
@@ -672,7 +692,7 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
             btn.backgroundTintList = ColorStateList.valueOf(getColor(if (btn.tag == currentScene) R.color.accent else R.color.card))
         }
         for (i in 0 until b.scenesBox.childCount) {
-            ((b.scenesBox.getChildAt(i) as? LinearLayout)?.getChildAt(0) as? MaterialButton)?.let(::paint)
+            ((b.scenesBox.getChildAt(i) as? LinearLayout)?.getChildAt(1) as? MaterialButton)?.let(::paint)
         }
         remoteSceneButtons.forEach(::paint)
     }
@@ -991,7 +1011,7 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
         remoteScenesBox.removeAllViews()
         remoteSceneButtons.clear()
         if (sceneNames.isEmpty()) { remoteScenesBox.addView(hint("Connectez le Mac pour voir les scènes")); return }
-        sceneNames.chunked(2).forEach { row ->
+        directScenes.chunked(2).forEach { row ->
             val l = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             row.forEachIndexed { i, name ->
                 val btn = bigButton(name, R.color.card) { sets.switchScene(name) }.apply { tag = name }
@@ -1102,27 +1122,35 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
 
     private fun buildSceneTools() {
         b.sceneTools.removeAllViews()
-        b.sceneTools.addView(Ui.buttonRow(this,
-            Ui.button(this, "+ Nouvelle scène", tonal = false) { newScene() },
-            Ui.button(this, "+ Depuis un modèle") { newSceneFromTemplate() }))
+        b.sceneTools.addView(Ui.button(this, "+ Nouvelle scène", tonal = false) { newSceneFromTemplate() })
     }
 
     private fun newScene() {
         ask("Nouvelle scène", "Nom de la scène", "") { name ->
-            obs.request("CreateScene", JSONObject().put("sceneName", name)) { r -> done(r, "Scène « $name » créée"); ui.post { loadScenes() } }
+            obs.request("CreateScene", JSONObject().put("sceneName", name)) { r ->
+                done(r, "Scène « $name » créée")
+                if (isOmni) obs.request("OmniSetSceneFavorite", JSONObject().put("sceneName", name).put("favorite", true)) { ui.post { loadScenes() } }
+                else ui.post { loadScenes() }
+            }
         }
     }
 
+    /** Nouvelle scène : vide ou préconfigurée (modèles d'Omni Studio). Elle devient favorite. */
     private fun newSceneFromTemplate() {
-        if (!isOmni) { Toast.makeText(this, "Les modèles de scène sont propres à Omni Studio", Toast.LENGTH_LONG).show(); return }
+        if (!isOmni) { newScene(); return }
         obs.request("OmniGetSceneTemplates") { r ->
-            val arr = r.data.optJSONArray("templates") ?: return@request
-            val list = (0 until arr.length()).map { arr.getJSONObject(it) }
+            val arr = r.data.optJSONArray("templates")
+            val list = (0 until (arr?.length() ?: 0)).map { arr!!.getJSONObject(it) }
             ui.post {
-                MaterialAlertDialogBuilder(this).setTitle("Choisir un modèle")
-                    .setItems(list.map { (if (it.optBoolean("builtIn")) "" else "★ ") + it.optString("name") }.toTypedArray()) { _, i ->
-                        obs.request("OmniCreateSceneFromTemplate", JSONObject().put("templateId", list[i].optString("id"))) { res ->
-                            done(res, "Scène créée"); ui.post { loadScenes() }
+                val labels = listOf("➕ Scène vide…") + list.map { (if (it.optBoolean("builtIn")) "" else "★ ") + it.optString("name") }
+                MaterialAlertDialogBuilder(this).setTitle("Nouvelle scène")
+                    .setItems(labels.toTypedArray()) { _, i ->
+                        if (i == 0) { newScene(); return@setItems }
+                        val t = list[i - 1]
+                        obs.request("OmniCreateSceneFromTemplate", JSONObject().put("templateId", t.optString("id"))) { res ->
+                            done(res, "Scène créée")
+                            val made = res.data.optString("sceneName").ifEmpty { t.optString("name") }
+                            obs.request("OmniSetSceneFavorite", JSONObject().put("sceneName", made).put("favorite", true)) { ui.post { loadScenes() } }
                         }
                     }.setNegativeButton("Annuler", null).show()
             }
