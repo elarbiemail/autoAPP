@@ -13,28 +13,38 @@ class SettingsActivity : AppCompatActivity() {
         val name = Pairing.applyQr(this, text)
         if (name == null) Toast.makeText(this, "Ce QR code ne vient pas d'Omni Studio", Toast.LENGTH_LONG).show()
         else {
-            Toast.makeText(this, "Appairé avec $name", Toast.LENGTH_LONG).show()
-            setResult(RESULT_OK); finish()
+            // On reste sur l'écran : les champs montrent ce que le QR a rempli (adresse, mot de passe…).
+            Toast.makeText(this, "Appairé avec $name — vérifiez puis « Enregistrer »", Toast.LENGTH_LONG).show()
+            fill()
+            setResult(RESULT_OK)
         }
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        val b = ActivitySettingsBinding.inflate(layoutInflater)
-        setContentView(b.root)
+    private lateinit var b: ActivitySettingsBinding
+
+    /** Remplit le formulaire avec les réglages enregistrés (après ouverture ou après un scan). */
+    private fun fill() {
         val p = Prefs(this)
-        b.pairStatus.text = if (p.pairedId.isNotEmpty()) "Appairé avec Omni Studio : ${p.pairedName}" else
-            "Avec l'app Mac Omni Studio : scannez son QR code (onglet Appairage). Avec OBS : remplissez les champs ci-dessous."
-        b.btnScan.setOnClickListener {
-            scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                .setPrompt("Scannez le QR code affiché par Omni Studio").setBeepEnabled(false).setOrientationLocked(false))
-        }
+        b.pairStatus.text = if (p.pairedId.isNotEmpty()) "Appairé avec Omni Studio : ${p.pairedName}\nVidéo : ${p.streamUrl}" else
+            "Avec l'app Mac Omni Studio : scannez son QR code (Réglages › Téléphone, QR de droite). Avec OBS : remplissez les champs ci-dessous."
         b.etHost.setText(p.host)
         b.etSrtPort.setText(p.srtPort.toString())
         b.etWsPort.setText(p.wsPort.toString())
         b.etPassword.setText(p.password)
         b.etCaching.setText(p.caching.toString())
         b.etUrl.setText(p.customUrl)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        b = ActivitySettingsBinding.inflate(layoutInflater)
+        setContentView(b.root)
+        val p = Prefs(this)
+        b.btnScan.setOnClickListener {
+            scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                .setPrompt("Scannez le QR code affiché par Omni Studio").setBeepEnabled(false).setOrientationLocked(false))
+        }
+        fill()
         b.btnSave.setOnClickListener {
             p.host = b.etHost.text.toString()
             p.srtPort = b.etSrtPort.text.toString().toIntOrNull() ?: 9000

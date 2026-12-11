@@ -99,6 +99,21 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) sets.importDecor(uri)
         }
+    /** Rescanner le QR d'Omni Studio à tout moment (adresse, mot de passe, port vidéo). */
+    private val qrScan = registerForActivityResult(com.journeyapps.barcodescanner.ScanContract()) { r ->
+        val text = r.contents ?: return@registerForActivityResult
+        val name = Pairing.applyQr(this, text)
+        Toast.makeText(this, if (name != null) "Appairé avec $name" else "Ce QR code ne vient pas d'Omni Studio", Toast.LENGTH_LONG).show()
+        if (name != null) restartAll()
+    }
+
+    private fun scanQr() {
+        qrScan.launch(com.journeyapps.barcodescanner.ScanOptions()
+            .setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE)
+            .setPrompt("Omni Studio › Réglages › Téléphone : scannez le QR de droite")
+            .setBeepEnabled(false).setOrientationLocked(false))
+    }
+
     private val cameraPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) showBubble(true) else b.swBubble.isChecked = false
@@ -200,6 +215,7 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
     }
 
     private fun restartAll() {
+        if (::b.isInitialized) buildTikTokHelp()
         releaseVideo()
         obs.disconnect()
         if (prefs.configured) {
@@ -906,6 +922,10 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
     private fun buildTikTokHelp() {
         val box = b.tiktokBox
         box.removeAllViews()
+        box.addView(Ui.buttonRow(this,
+            Ui.button(this, "📷 Scanner le QR du Mac", tonal = false) { scanQr() },
+            Ui.button(this, "⚙︎ Réglages") { settingsLauncher.launch(Intent(this, SettingsActivity::class.java)) }))
+        box.addView(Ui.label(this, "Mac : " + (if (prefs.pairedName.isNotEmpty()) prefs.pairedName + " · " else "") + prefs.host + "\nVidéo : " + prefs.streamUrl, true))
         box.addView(Ui.label(this,
             "1. Laissez Omni Live afficher le jeu en plein écran.\n" +
             "2. Dans TikTok : + › LIVE › Jeu mobile › Commencer le LIVE.\n" +
