@@ -297,17 +297,113 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
 
     // ---------------------------------------------------------------- Gestes et panneau
 
+    // ---------------------------------------------------------------- Mode contrôle (souris du Mac)
+
+    /** Le toucher sur l'image pilote la souris du Mac : tap = clic, double tap = double clic,
+     *  appui long = clic droit, glisser = déplacer, deux doigts = défiler, pincer = zoom. */
+    private var controlMode = false
+    private var lastMove = 0L
+    private var lastZoom = 0L
+    private var pinch = 1f
+    private var warnedControl = false
+    private lateinit var controlFab: MaterialButton
+
+    /** Point touché → coordonnées normalisées dans l'image diffusée (0…1), ou null hors image. */
+    private fun canvasPoint(x: Float, y: Float): Pair<Double, Double>? {
+        val W = b.video.width.toFloat(); val H = b.video.height.toFloat()
+        if (W <= 0 || H <= 0) return null
+        val t = player?.currentVideoTrack
+        var vw = (t?.width ?: 0).toFloat(); var vh = (t?.height ?: 0).toFloat()
+        if (vw <= 0 || vh <= 0) { vw = W; vh = H }
+        val sc = if (prefs.fill) maxOf(W / vw, H / vh) else minOf(W / vw, H / vh)
+        val dw = vw * sc; val dh = vh * sc
+        val cx = (x - (W - dw) / 2) / dw; val cy = (y - (H - dh) / 2) / dh
+        if (cx !in 0f..1f || cy !in 0f..1f) return null
+        return cx.toDouble() to cy.toDouble()
+    }
+
+    private fun pointer(action: String, x: Float, y: Float, dy: Float = 0f) {
+        val p = canvasPoint(x, y) ?: return
+        obs.request("OmniPointer", JSONObject().put("x", p.first).put("y", p.second).put("action", action).put("dy", dy.toDouble())) { r ->
+            if (!r.ok && !warnedControl) {
+                warnedControl = true
+                ui.post { Toast.makeText(this, "Mac : " + (r.comment ?: "contrôle refusé"), Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    private fun setControlMode(on: Boolean) {
+        if (on && !isOmni) { Toast.makeText(this, "Le mode contrôle fonctionne avec Omni Studio", Toast.LENGTH_LONG).show(); return }
+        controlMode = on
+        warnedControl = false
+        controlFab.visibility = if (on) View.VISIBLE else View.GONE
+        if (on) {
+            setPanel(false)
+            Toast.makeText(this, "Mode contrôle : touchez le jeu. Bouton ☰ pour revenir au panneau.", Toast.LENGTH_LONG).show()
+        }
+        remoteControlSwitch?.let { if (it.isChecked != on) it.isChecked = on }
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun setupGestures() {
         val detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent) = true
-            override fun onLongPress(e: MotionEvent) = setPanel(true)
+            override fun onLongPress(e: MotionEvent) {
+                if (controlMode) pointer("right", e.x, e.y) else setPanel(true)
+            }
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (controlMode) pointer("click", e.x, e.y)
+                return true
+            }
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (controlMode) pointer("double", e.x, e.y)
+                return true
+            }
             override fun onSingleTapUp(e: MotionEvent): Boolean {
-                if (b.panel.visibility == View.VISIBLE) setPanel(false)
+                if (!controlMode && b.panel.visibility == View.VISIBLE) setPanel(false)
+                return false
+            }
+            override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
+                if (!controlMode) return false
+                val now = System.currentTimeMillis()
+                if (now - lastMove < 33) return true
+                lastMove = now
+                if (e2.pointerCount >= 2) pointer("scroll", e2.getX(0), e2.getY(0), dy * 2)
+                else pointer("move", e2.x, e2.y)
                 return true
             }
         })
-        b.touchLayer.setOnTouchListener { _, ev -> detector.onTouchEvent(ev) }
+        val scale = android.view.ScaleGestureDetector(this, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScaleBegin(d: android.view.ScaleGestureDetector): Boolean { pinch = 1f; return controlMode }
+            override fun onScale(d: android.view.ScaleGestureDetector): Boolean {
+                pinch *= d.scaleFactor
+                val now = System.currentTimeMillis()
+                if (now - lastZoom > 80 && kotlin.math.abs(pinch - 1f) > 0.03f) {
+                    lastZoom = now
+                    canvasPoint(d.focusX, d.focusY)?.let { p ->
+                        obs.request("OmniZoomAt", JSONObject().put("x", p.first).put("y", p.second).put("factor", pinch.toDouble()))
+                    }
+                    pinch = 1f
+                }
+                return true
+            }
+        })
+        b.touchLayer.setOnTouchListener { _, ev ->
+            if (controlMode) scale.onTouchEvent(ev)
+            detector.onTouchEvent(ev)
+        }
+        // Bouton ☰ : revenir au panneau en mode contrôle (l'appui long sert au clic droit)
+        controlFab = MaterialButton(this).apply {
+            text = "☰"
+            textSize = 18f
+            visibility = View.GONE
+            alpha = 0.8f
+            setOnClickListener { setPanel(true) }
+        }
+        val d = resources.displayMetrics.density
+        b.root.addView(controlFab, FrameLayout.LayoutParams((56 * d).toInt(), (56 * d).toInt(), Gravity.TOP or Gravity.END).apply {
+            topMargin = (12 * d).toInt(); marginEnd = (12 * d).toInt()
+        })
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -804,6 +900,15 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
     // ---------------------------------------------------------------- Télécommande
 
     private var remoteLive: MaterialButton? = null
+    private var remoteControlSwitch: MaterialSwitch? = null
+
+    /** Adresse IPv4 Wi-Fi du téléphone (pour que le Mac s'y connecte avec scrcpy). */
+    private fun localIp(): String? = runCatching {
+        java.net.NetworkInterface.getNetworkInterfaces().toList()
+            .filter { it.isUp && !it.isLoopback && (it.name.startsWith("wlan") || it.name.startsWith("eth")) }
+            .flatMap { it.inetAddresses.toList() }
+            .firstOrNull { it is java.net.Inet4Address }?.hostAddress
+    }.getOrNull()
     private var remoteRec: MaterialButton? = null
     private val remoteSceneButtons = mutableListOf<MaterialButton>()
     private lateinit var remoteScenesBox: LinearLayout
@@ -833,6 +938,21 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
         remoteRec = bigButton("● REC", R.color.card) { toggleRecord() }
         box.addView(pair(remoteLive!!, remoteRec!!))
         box.addView(Ui.button(this, "📸 Capture d'écran du Mac") { screenshot() })
+
+        box.addView(Ui.subTitle(this, "Contrôle"))
+        val ctrl = Ui.switch(this, "🖱 Mode contrôle du Mac (toucher l'image = souris)", controlMode) { setControlMode(it) }
+        remoteControlSwitch = ctrl
+        box.addView(ctrl)
+        box.addView(Ui.label(this, "Tap = clic · double tap = double clic · appui long = clic droit · glisser = déplacer · 2 doigts = défiler · pincer = zoom sur le jeu.", true))
+        box.addView(Ui.buttonRow(this,
+            Ui.button(this, "Annuler le zoom") {
+                obs.request("OmniZoomReset", JSONObject().put("x", 0.5).put("y", 0.5))
+            },
+            Ui.button(this, "📱 Piloter ce téléphone depuis le Mac") {
+                obs.request("OmniPhoneControl", JSONObject().put("address", localIp() ?: "")) { r ->
+                    done(r, "Le Mac ouvre l'écran du téléphone (acceptez le débogage USB/sans fil)")
+                }
+            }))
 
         box.addView(Ui.subTitle(this, "Scènes"))
         remoteScenesBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1055,6 +1175,9 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
         Kind("text", "🔤 Texte"),
         Kind("media", "🎬 Vidéo"),
         Kind("color", "🎨 Couleur unie"),
+        Kind("microphone", "🎙 Micro (USB, Bluetooth, carte son…)"),
+        Kind("audio", "🎵 Fichier audio (musique, jingle)"),
+        Kind("model3d", "🧊 Modèle 3D qui tourne (USDZ, OBJ…)"),
     )
     private val obsKinds = listOf(
         Kind("screen_capture", "🎮 Capture d'écran / fenêtre / application"),
@@ -1105,7 +1228,18 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
                 MaterialAlertDialogBuilder(this).setTitle("Décor").setItems(decors) { _, i -> req.put("decor", decors[i]); send() }
                     .setNegativeButton("Annuler", null).show()
             }
-            "document", "folder", "image", "media" -> {
+            "microphone" -> obs.request("OmniGetAudioDevices") { r ->
+                val arr = r.data.optJSONArray("devices")
+                val list = (0 until (arr?.length() ?: 0)).map { arr!!.getJSONObject(it) }
+                ui.post {
+                    if (list.isEmpty()) { req.put("name", "Micro"); send(); return@post }
+                    MaterialAlertDialogBuilder(this).setTitle("Quel micro ?")
+                        .setItems(list.map { it.optString("name") }.toTypedArray()) { _, i ->
+                            req.put("deviceID", list[i].optString("id")).put("name", list[i].optString("name").take(30)); send()
+                        }.setNegativeButton("Annuler", null).show()
+                }
+            }
+            "document", "folder", "image", "media", "audio", "model3d" -> {
                 send()
                 Toast.makeText(this, "Choisissez le fichier dans l'inspecteur d'Omni Studio sur le Mac", Toast.LENGTH_LONG).show()
             }
