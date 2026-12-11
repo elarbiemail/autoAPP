@@ -1,0 +1,49 @@
+package com.elarbi.omnilive
+
+import android.os.Bundle
+import androidx.appcompat.app.AppCompatActivity
+import android.widget.Toast
+import com.elarbi.omnilive.databinding.ActivitySettingsBinding
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+
+class SettingsActivity : AppCompatActivity() {
+    private val scan = registerForActivityResult(ScanContract()) { r ->
+        val text = r.contents ?: return@registerForActivityResult
+        val name = Pairing.applyQr(this, text)
+        if (name == null) Toast.makeText(this, "Ce QR code ne vient pas d'Omni Studio", Toast.LENGTH_LONG).show()
+        else {
+            Toast.makeText(this, "Appairé avec $name", Toast.LENGTH_LONG).show()
+            setResult(RESULT_OK); finish()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val b = ActivitySettingsBinding.inflate(layoutInflater)
+        setContentView(b.root)
+        val p = Prefs(this)
+        b.pairStatus.text = if (p.pairedId.isNotEmpty()) "Appairé avec Omni Studio : ${p.pairedName}" else
+            "Avec l'app Mac Omni Studio : scannez son QR code (onglet Appairage). Avec OBS : remplissez les champs ci-dessous."
+        b.btnScan.setOnClickListener {
+            scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                .setPrompt("Scannez le QR code affiché par Omni Studio").setBeepEnabled(false).setOrientationLocked(false))
+        }
+        b.etHost.setText(p.host)
+        b.etSrtPort.setText(p.srtPort.toString())
+        b.etWsPort.setText(p.wsPort.toString())
+        b.etPassword.setText(p.password)
+        b.etCaching.setText(p.caching.toString())
+        b.etUrl.setText(p.customUrl)
+        b.btnSave.setOnClickListener {
+            p.host = b.etHost.text.toString()
+            p.srtPort = b.etSrtPort.text.toString().toIntOrNull() ?: 9000
+            p.wsPort = b.etWsPort.text.toString().toIntOrNull() ?: 4455
+            p.password = b.etPassword.text.toString()
+            p.caching = b.etCaching.text.toString().toIntOrNull() ?: 300
+            p.customUrl = b.etUrl.text.toString()
+            setResult(RESULT_OK)
+            finish()
+        }
+    }
+}

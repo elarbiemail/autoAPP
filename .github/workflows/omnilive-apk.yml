@@ -1,0 +1,71 @@
+name: Omni Live (APK Android)
+
+on:
+  push:
+    paths:
+      - "OmniLive/**"
+      - ".github/workflows/omnilive-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: OmniLive
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Clé de signature privée (facultative)
+        env:
+          KEY_B64: ${{ secrets.OMNILIVE_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEY_B64" ]; then
+            echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/omnilive.keystore"
+            echo "OMNILIVE_KEYSTORE=$RUNNER_TEMP/omnilive.keystore" >> "$GITHUB_ENV"
+            echo "Signature avec la clé privée (secret)."
+          else
+            echo "Signature avec la clé de test publique."
+          fi
+
+      - name: Compilation
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+
+      - name: Renommer les APK
+        run: |
+          mkdir -p ../dist
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk ../dist/OmniLive.apk
+          cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk ../dist/OmniLive-armv7.apk
+          cp app/build/outputs/apk/release/app-universal-release.apk ../dist/OmniLive-universel.apk
+          ls -la ../dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OmniLive-apk
+          path: dist/*.apk
+
+      - name: Publication (page Releases)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: omnilive-v2.0.${{ github.run_number }}
+          name: Omni Live 2.0.${{ github.run_number }}
+          make_latest: true
+          body: |
+            Omni Live pour Android (compilé automatiquement).
+            • OmniLive.apk : presque tous les téléphones (arm64).
+            • OmniLive-armv7.apk : anciens téléphones 32 bits.
+            • OmniLive-universel.apk : si vous ne savez pas.
+            Première installation de cette série : désinstallez l'ancienne Omni Live (signature différente).
+          files: dist/*.apk
