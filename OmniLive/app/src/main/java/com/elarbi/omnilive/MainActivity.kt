@@ -1305,11 +1305,32 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
                     val name = d.optString("name").let { if (it.isEmpty()) d.optString("host") else it + " — " + d.optString("host") }
                     d.optString("title") + "\n" + name
                 }
+                dvrBrands = r.data.optJSONArray("dvrBrands")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
                 MaterialAlertDialogBuilder(this).setTitle("Appareils trouvés")
                     .setItems(labels.toTypedArray()) { _, i -> addFound(list[i]) }
                     .setNegativeButton("Fermer", null).show()
             }
         }
+    }
+
+    private var dvrBrands: List<String> = emptyList()
+
+    /** Enregistreur DVR/NVR : marque → nombre de canaux → identifiants ; le Mac ajoute une caméra par canal (mosaïque). */
+    private fun addDvr(d: JSONObject) {
+        if (dvrBrands.isEmpty()) { Toast.makeText(this, "Mettez à jour Omni Studio", Toast.LENGTH_LONG).show(); return }
+        MaterialAlertDialogBuilder(this).setTitle("Marque de l'enregistreur")
+            .setItems(dvrBrands.toTypedArray()) { _, brand ->
+                ask("Nombre de canaux", "Caméras à ajouter (1 à 32)", "4") { n ->
+                    ask("Identifiant", "Identifiant de l'enregistreur", "admin") { user ->
+                        ask("Mot de passe", "Mot de passe de l'enregistreur", "", secret = true, allowEmpty = true) { pw ->
+                            val req = JSONObject().put("host", d.optString("host")).put("port", d.optInt("port", 554))
+                                .put("brand", brand).put("channels", n.trim().toIntOrNull() ?: 4).put("firstChannel", 1)
+                                .put("user", user).put("password", pw).put("main", false).put("mosaic", true)
+                            obs.request("OmniAddDvr", req) { r -> done(r, "Caméras ajoutées en mosaïque"); ui.post { loadItems(); loadAudio() } }
+                        }
+                    }
+                }
+            }.setNegativeButton("Annuler", null).show()
     }
 
     private fun addFound(d: JSONObject) {
@@ -1322,6 +1343,13 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
         if (d.optString("name").isNotEmpty()) req.put("name", d.optString("name").take(30))
         fun send() = obs.request("OmniAddSource", req) { r -> done(r, "Source ajoutée"); ui.post { loadItems(); loadAudio() } }
         if (kind == "tv") { req.put("tvAddress", d.optString("host")); send() }
+        else if (d.optString("kind") == "rtsp") {
+            MaterialAlertDialogBuilder(this).setTitle(d.optString("host"))
+                .setItems(arrayOf("📷 Une caméra", "🗄 Enregistreur DVR / NVR (plusieurs canaux)")) { _, i ->
+                    if (i == 1) addDvr(d)
+                    else ask("Adresse du flux", "Complétez le chemin et, si besoin, identifiant:motdepasse@", d.optString("url")) { u -> req.put("url", u); send() }
+                }.setNegativeButton("Annuler", null).show()
+        }
         else ask("Adresse du flux", "Complétez le chemin et, si besoin, identifiant:motdepasse@", d.optString("url")) { u -> req.put("url", u); send() }
     }
 
@@ -1359,16 +1387,16 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
 
     // ---------------------------------------------------------------- Dialogues
 
-    private fun ask(title: String, hint: String, value: String, onOk: (String) -> Unit) {
+    private fun ask(title: String, hint: String, value: String, secret: Boolean = false, allowEmpty: Boolean = false, onOk: (String) -> Unit) {
         val et = EditText(this).apply {
             setText(value); this.hint = hint
-            inputType = InputType.TYPE_CLASS_TEXT
+            inputType = if (secret) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else InputType.TYPE_CLASS_TEXT
             setSelection(value.length)
         }
         val pad = (20 * resources.displayMetrics.density).toInt()
         val box = FrameLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(et) }
         MaterialAlertDialogBuilder(this).setTitle(title).setView(box)
-            .setPositiveButton("OK") { _, _ -> et.text.toString().trim().takeIf { it.isNotEmpty() }?.let(onOk) }
+            .setPositiveButton("OK") { _, _ -> et.text.toString().trim().takeIf { allowEmpty || it.isNotEmpty() }?.let(onOk) }
             .setNegativeButton("Annuler", null).show()
         et.requestFocus()
     }
