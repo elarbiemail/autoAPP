@@ -204,6 +204,12 @@ class SetsController(
         "gaming" to "Gaming", "sport" to "Sport", "culture" to "Culture / éducation",
         "minimal" to "Studio minimaliste", "fete" to "Soirée / fête", "none" to "Aucun décor")
     private val themes = listOf("rouge", "bleu", "or", "vert", "violet", "tiktok", "blanc")
+    /** Motifs décoratifs autour des titres (même liste qu'Omni Studio). */
+    private val motifs = listOf(
+        "" to "Aucun", "lignes" to "Lignes élégantes", "coins" to "Coins / crochets", "etoiles" to "Étoiles scintillantes",
+        "vagues" to "Vague animée", "neon" to "Néon lumineux", "zellige" to "Zellige (étoiles à 8 branches)",
+        "arabesque" to "Arabesque / frise", "geometrique" to "Géométrique (chevrons)", "gaming" to "Gaming (pixels)",
+        "confettis" to "Confettis", "ruban" to "Ruban", "points" to "Points lumineux", "eclairs" to "Éclairs")
 
     /** Décors photo intégrés à l'APK (créés avec Canva), dans assets/decors. */
     private val photoDecors: List<Pair<String, String>> by lazy {
@@ -266,6 +272,10 @@ class SetsController(
         box.addView(Ui.dropdown(act, "Couleurs", themes.map { it.replaceFirstChar(Char::uppercase) },
             themes.indexOf(str("theme")).coerceAtLeast(0)) {
             update { put("theme", themes[it]) }; saveShow { put("theme", themes[it]) }
+        })
+        box.addView(Ui.dropdown(act, "Motif décoratif des titres", motifs.map { it.second },
+            motifs.indexOfFirst { it.first == str("motif") }.coerceAtLeast(0)) {
+            update { put("motif", motifs[it].first) }; saveShow { put("motif", motifs[it].first) }
         })
         box.addView(Ui.buttonRow(act,
             Ui.button(act, "Importer un décor") { pickDecor?.invoke() },
@@ -360,6 +370,7 @@ class SetsController(
             put("logo", c.optString("name")); put("title", c.optString("title"))
             put("titleTag", c.optString("titleTag", "ÉMISSION")); put("ticker", c.optString("ticker"))
             c.optString("theme").takeIf { it.isNotEmpty() }?.let { put("theme", it) }
+            if (c.has("motif")) put("motif", c.optString("motif"))
             c.optString("decor").takeIf { it.isNotEmpty() }?.let { put("decor", it) }
             if (c.has("decorImage")) put("decorImage", c.optString("decorImage"))
             show().put("lower", false)
