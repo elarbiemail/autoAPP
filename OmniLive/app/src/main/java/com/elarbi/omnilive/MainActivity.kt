@@ -1007,6 +1007,7 @@ class MainActivity : AppCompatActivity(), ObsClient.Listener {
         remoteDeckRow = pair(
             bigButton("◀ Page", R.color.card) { obs.request("OmniPreviousPage") },
             bigButton("Page ▶", R.color.card) { obs.request("OmniNextPage") })
+        box.addView(Ui.fold(this, "Émoticônes géants 😂") { sets.emojiButtons(this) })
         box.addView(Ui.fold(this, "Animations (lion, voiture, pluie…)") { sets.effectButtons(this) })
         box.addView(Ui.fold(this, "Plus d'actions") {
             addView(Ui.button(this@MainActivity, "📸 Capture d'écran du Mac") { screenshot() })

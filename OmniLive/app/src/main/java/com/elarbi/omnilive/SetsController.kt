@@ -210,7 +210,18 @@ class SetsController(
         "voiture" to "🏎 Voiture", "train" to "🚄 Train", "fusee" to "🚀 Fusée", "pluie" to "🌧 Pluie et éclairs",
         "arbre" to "🌳 Arbre qui pousse", "fleurs" to "🌸 Fleurs", "cube" to "🎲 Logo qui tournoie", "feux" to "🎆 Feux d'artifice",
         "coeurs" to "💖 Cœurs", "etoiles" to "🌠 Étoiles filantes", "neige" to "❄️ Neige", "ballons" to "🎈 Ballons",
-        "pieces" to "🪙 Pièces d'or")
+        "pieces" to "🪙 Pièces d'or", "papillons" to "🦋 Papillons", "bulles" to "🫧 Bulles", "arcenciel" to "🌈 Arc-en-ciel",
+        "soleil" to "☀️ Lever de soleil", "trophee" to "🏆 Trophée", "vague" to "🌊 Vague", "aigle" to "🦅 Aigle",
+        "eclairs" to "⚡️ Orage électrique")
+
+    /** Émoticônes géants. */
+    val emojis = listOf("😂", "❤️", "🔥", "👍", "😮", "🎉", "😎", "🥳", "👏", "💯", "😍", "🤯", "😭", "🙏", "💪", "👀")
+
+    fun emojiButtons(box: LinearLayout) {
+        emojis.chunked(4).forEach { row ->
+            box.addView(Ui.buttonRow(act, *row.map { e -> Ui.button(act, e) { playFx("emoji:$e") }.apply { textSize = 24f } }.toTypedArray()))
+        }
+    }
 
     fun playFx(key: String) = obs.request("OmniPlayEffect", JSONObject().put("type", key))
 
