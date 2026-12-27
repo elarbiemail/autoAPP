@@ -81,8 +81,17 @@ object WirelessAdb {
     /** Connexion au service de débogage (port affiché sur l'écran « Débogage sans fil », ou trouvé sur le réseau). */
     fun connect(ctx: Context, host: String, port: Int): Boolean {
         val m = manager(ctx)
-        if (m.isConnected) return true
-        return m.connect(host, port)
+        // Une ancienne connexion peut être morte sans le savoir : on repart toujours d'une connexion neuve.
+        if (m.isConnected) try { m.disconnect() } catch (_: Exception) {}
+        var ok = false
+        var error: Throwable? = null
+        val t = Thread { try { ok = m.connect(host, port) } catch (e: Throwable) { error = e } }
+        t.isDaemon = true
+        t.start()
+        t.join(15_000)
+        if (t.isAlive) { try { m.disconnect() } catch (_: Exception) {}; throw java.util.concurrent.TimeoutException("connexion trop longue") }
+        error?.let { if (it is Exception) throw it else throw RuntimeException(it) }
+        return ok
     }
 
     fun connected(): Boolean = try { mgr?.isConnected == true } catch (e: Exception) { false }
@@ -90,20 +99,32 @@ object WirelessAdb {
     fun disconnect() { try { mgr?.disconnect() } catch (_: Exception) {} }
 
     /** Exécute une commande du système et renvoie sa sortie. */
-    fun shell(ctx: Context, cmd: String): String {
-        val s = manager(ctx).openStream("shell:$cmd")
+    fun shell(ctx: Context, cmd: String, timeoutMs: Long = 15_000): String {
+        // Lecture dans un fil à part : une commande qui ne répond pas ne bloque jamais l'opération entière.
         val out = ByteArrayOutputStream()
-        try {
-            val input = s.openInputStream()
-            val buf = ByteArray(8192)
-            while (true) {
-                val n = try { input.read(buf) } catch (e: Exception) { -1 }
-                if (n < 0) break
-                out.write(buf, 0, n)
-                if (out.size() > 256 * 1024) break
-            }
-        } finally { try { s.close() } catch (_: Exception) {} }
-        return out.toString("UTF-8").trim()
+        val stream = java.util.concurrent.atomic.AtomicReference<io.github.muntashirakon.adb.AdbStream?>(null)
+        var error: Throwable? = null
+        val t = Thread {
+            try {
+                val st = manager(ctx).openStream("shell:$cmd")
+                stream.set(st)
+                val input = st.openInputStream()
+                val buf = ByteArray(8192)
+                while (true) {
+                    val n = try { input.read(buf) } catch (e: Exception) { -1 }
+                    if (n < 0) break
+                    synchronized(out) { out.write(buf, 0, n) }
+                    if (out.size() > 256 * 1024) break
+                }
+            } catch (e: Throwable) { error = e }
+        }
+        t.isDaemon = true
+        t.start()
+        t.join(timeoutMs)
+        try { stream.get()?.close() } catch (_: Exception) {}
+        if (t.isAlive) throw java.util.concurrent.TimeoutException("le téléviseur ne répond pas (« ${cmd.take(40)} »)")
+        error?.let { if (it is Exception) throw it else throw RuntimeException(it) }
+        return synchronized(out) { out.toString("UTF-8") }.trim()
     }
 
     /**

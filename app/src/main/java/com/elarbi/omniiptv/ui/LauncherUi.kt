@@ -208,22 +208,48 @@ object LauncherUi {
 
     /** Sur le téléviseur, déjà associé : rétablit le lanceur d'origine (Omni rallume le débogage sans fil si elle peut). */
     fun wirelessUndo(a: Activity, done: () -> Unit = {}) {
-        val dlg = AlertDialog.Builder(a).setTitle("Rétablir le lanceur d'origine").setMessage("Connexion au débogage sans fil…")
-            .setCancelable(false).create()
+        // Jamais d'écran bloqué : bouton Annuler et délai maximal, puis la marche à suivre à la main.
+        val finished = java.util.concurrent.atomic.AtomicBoolean(false)
+        val handler = Handler(Looper.getMainLooper())
+        fun result(ok: Boolean, text: String) {
+            if (!finished.compareAndSet(false, true)) return
+            handler.post {
+                if (a.isFinishing) return@post
+                AlertDialog.Builder(a).setTitle(if (ok) "Lanceur d'origine rétabli" else "Retour impossible pour l'instant")
+                    .setMessage(text + if (!ok) "\n\n" + MANUAL_UNDO else "")
+                    .setPositiveButton("OK") { _, _ -> done() }
+                    .apply { if (!ok) setNeutralButton("Paramètres du téléviseur") { _, _ -> Launcher.openSystemSettings(a) } }
+                    .show()
+            }
+        }
+        val dlg = AlertDialog.Builder(a).setTitle("Rétablir le lanceur d'origine")
+            .setMessage("Connexion au débogage sans fil… (30 secondes au plus)")
+            .setCancelable(false)
+            .setNegativeButton("Annuler") { _, _ ->
+                com.elarbi.omniiptv.data.WirelessAdb.disconnect()
+                result(false, "Opération annulée.")
+            }
+            .create()
         dlg.show()
+        handler.postDelayed({
+            if (!finished.get()) {
+                try { dlg.dismiss() } catch (_: Exception) {}
+                com.elarbi.omniiptv.data.WirelessAdb.disconnect()
+                result(false, "Le débogage sans fil ne répond pas.")
+            }
+        }, 30_000)
         Thread {
             val r = try { com.elarbi.omniiptv.data.LauncherAdb.reconnectAndRun(a) { c -> com.elarbi.omniiptv.data.LauncherAdb.undo(c, local = true) } }
             catch (e: Throwable) { com.elarbi.omniiptv.data.LauncherAdb.Report(false, false, listOf("Erreur : ${e.message}")) }
-            a.runOnUiThread {
-                try { dlg.dismiss() } catch (_: Exception) {}
-                if (a.isFinishing) return@runOnUiThread
-                AlertDialog.Builder(a).setTitle(if (r.ok) "Lanceur d'origine rétabli" else "Retour impossible pour l'instant")
-                    .setMessage(r.text + if (!r.ok) "\n\nActivez « Débogage sans fil » dans les options pour les développeurs, puis réessayez " +
-                        "(ou utilisez « Rétablir l'accueil d'origine » sur la page web de l'écran Réseau)." else "")
-                    .setPositiveButton("OK") { _, _ -> done() }.show()
-            }
+            handler.post { try { dlg.dismiss() } catch (_: Exception) {} }
+            result(r.ok, r.text)
         }.start()
     }
+
+    /** Retour au lanceur d'origine sans débogage : par les Paramètres Android du téléviseur. */
+    const val MANUAL_UNDO = "Sans débogage sans fil : touche Réglages (roue dentée) de la télécommande › Applications › " +
+        "Afficher toutes les applications › Applications système › « Google TV Home » (ou le lanceur du téléviseur) › Activer. " +
+        "Ou depuis le Mac : double-clic sur « Retour-accueil-Google-TV.command »."
 
     /**
      * Depuis un téléphone : le téléviseur affiche le code d'association, on le saisit ici ;
