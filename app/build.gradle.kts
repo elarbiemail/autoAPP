@@ -11,8 +11,8 @@ android {
         applicationId = "com.elarbi.omniiptv"
         minSdk = 24
         targetSdk = 34
-        versionCode = 41
-        versionName = "1.9.2"
+        versionCode = 42
+        versionName = "1.9.3"
         // Téléviseurs Google TV / Android TV et téléphones : processeurs ARM (garde l'APK léger malgré FFmpeg).
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
     }
@@ -86,4 +86,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.code.gson:gson:2.11.0")
     implementation("com.github.bumptech.glide:glide:4.16.0")
+    // Débogage sans fil : Omni IPTV devient l'écran d'accueil d'un téléviseur Google TV (Android 11+).
+    implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
+    implementation("org.conscrypt:conscrypt-android:2.5.3")
 }

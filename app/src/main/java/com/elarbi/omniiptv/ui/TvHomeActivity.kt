@@ -200,10 +200,16 @@ open class TvHomeActivity : FragmentActivity() {
         main.addView(status)
         content = FrameLayout(this)
         main.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        // Aide discrète : ce que font les touches sur l'élément sélectionné.
+        hints = TextView(this).apply { textSize = 13f; setTextColor(HINT); setPadding(dp(4), dp(6), 0, 0); isSingleLine = true }
+        main.addView(hints)
         root.addView(main, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         setContentView(root)
 
-        root.viewTreeObserver.addOnGlobalFocusChangeListener { _, now -> setRailExpanded(now != null && now.parent === rail) }
+        root.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
+            setRailExpanded(now != null && now.parent === rail)
+            updateHints(now)
+        }
 
         // Démarrage précédent interrompu (liste trop grosse, mémoire ou stockage plein) : mode sans échec.
         safeMode = savedInstanceState == null && Prefs.launching
@@ -219,6 +225,8 @@ open class TvHomeActivity : FragmentActivity() {
             safeMode -> handler.post { safeModeDialog() }
         }
         if (!safeMode && crash == null && savedInstanceState == null) startup()
+        // Au démarrage, la sélection est sur le contenu (« Reprendre », première rangée), pas sur le menu.
+        if (!safeMode && savedInstanceState == null && Repo.sources.isNotEmpty()) focusContent()
         builtTheme = themeSig()
         if (savedInstanceState == null && !safeMode && crash == null) handler.postDelayed({ launcherHints() }, 1500)
     }
@@ -740,8 +748,9 @@ open class TvHomeActivity : FragmentActivity() {
             }
             val f = currentFocus
             val inRail = f != null && f.parent === rail
+            val key = focusedKey()
             show(sec)
-            if (inRail) railItems[sec]?.requestFocus()
+            if (inRail) railItems[sec]?.requestFocus() else if (key != null) restoreFocus(key)
         }
     }
 
@@ -754,6 +763,66 @@ open class TvHomeActivity : FragmentActivity() {
         handler.removeCallbacksAndMessages(null)
         stopPreview()
         super.onDestroy()
+    }
+
+    private lateinit var hints: TextView
+
+    /** Clé de la chaîne sélectionnée (vignette, ligne de liste ou case de grille). */
+    private fun focusedKey(): String? {
+        val f = currentFocus ?: return null
+        (f.getTag(R.id.tag_key) as? String)?.let { return it }
+        if (f is android.widget.AdapterView<*>) (f.selectedItem as? Channel)?.let { return it.key }
+        return null
+    }
+
+    /** Remet la sélection sur la même chaîne après la reconstruction de l'écran (retour de la lecture). */
+    private fun restoreFocus(key: String) {
+        handler.post {
+            fun walk(v: View): Boolean {
+                when (v) {
+                    is androidx.leanback.widget.BaseGridView -> {
+                        val ad = v.adapter as? RowAdapter
+                        val i = ad?.items?.indexOfFirst { it.key == key } ?: -1
+                        if (i >= 0) {
+                            v.selectedPosition = i
+                            v.requestFocus()
+                            (v.parent?.parent as? ScrollView)?.let { sv -> sv.post { sv.smoothScrollTo(0, (v.top - dp(40)).coerceAtLeast(0)) } }
+                            return true
+                        }
+                    }
+                    is android.widget.AbsListView -> {
+                        val items = (v.adapter as? ChannelRowAdapter)?.items ?: (v.adapter as? TileAdapter)?.items
+                        val i = items?.indexOfFirst { it.key == key } ?: -1
+                        if (i >= 0) { v.requestFocus(); v.setSelection(i); return true }
+                    }
+                    is ViewGroup -> for (c in 0 until v.childCount) if (walk(v.getChildAt(c))) return true
+                }
+                return false
+            }
+            content.getChildAt(0)?.let { walk(it) }
+        }
+    }
+
+    /** Ligne d'aide selon l'élément sélectionné. */
+    private fun updateHints(v: View?) {
+        if (!::hints.isInitialized) return
+        hints.text = when {
+            v == null -> ""
+            v.parent === rail -> "▲ ▼ : rubriques   •   OK ou ▶ : ouvrir   •   Retour : Accueil"
+            v.parent === chipsBox -> "OK : choisir   •   ▼ : contenu"
+            v.getTag(R.id.tag_key) != null || (v is android.widget.AdapterView<*> && v.selectedItem is Channel) ->
+                "OK : regarder   •   OK maintenu ou ☰ : options (favoris, vu…)   •   ◀ : menu   •   CH+ / ▶❙❙ : reprendre la dernière chaîne"
+            v is EditText -> "OK : saisir   •   ▼ : résultats"
+            else -> "OK : choisir   •   ◀ : menu   •   Retour : menu"
+        }
+    }
+
+    /** Dernière chaîne regardée, avec sa catégorie pour pouvoir zapper. */
+    private fun resumeLast(): Boolean {
+        val ch = Repo.recents.firstOrNull() ?: return false
+        val ctx = srcView(ch.sourceId).filter { it.group == ch.group && it.isVod == ch.isVod }.ifEmpty { Repo.recents.filter { !it.isVod } }
+        play(ch, if (ctx.any { it.key == ch.key }) ctx else listOf(ch) + ctx)
+        return true
     }
 
     @Deprecated("Navigation Retour des téléviseurs")
@@ -776,6 +845,14 @@ open class TvHomeActivity : FragmentActivity() {
             startActivity(Intent(this, SettingsActivity::class.java)); return true
         }
         if (keyCode == KeyEvent.KEYCODE_SEARCH) { startActivity(Intent(this, SearchActivity::class.java)); return true }
+        // CH+ / CH− / Lecture : on retrouve la télévision là où on l'a laissée (comme sur un décodeur).
+        if (keyCode in listOf(KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY,
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_LAST_CHANNEL) && currentFocus !is EditText && resumeLast()) return true
+        // Un numéro tapé ailleurs que dans Direct : on y va et on cherche la chaîne.
+        if (sec != Sec.LIVE && keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 && currentFocus !is EditText && Repo.sources.isNotEmpty()) {
+            show(Sec.LIVE)
+            digits = ""
+        }
         if (keyCode == KeyEvent.KEYCODE_GUIDE) { startActivity(Intent(this, GuideActivity::class.java)); return true }
         // Touche « Source » / « Input » de la télécommande : entrées HDMI / AV, application TV.
         if (keyCode == KeyEvent.KEYCODE_TV_INPUT) { LauncherUi.inputs(this) { ch -> play(ch, listOf(ch)) }; return true }
@@ -905,6 +982,7 @@ open class TvHomeActivity : FragmentActivity() {
             return ScrollView(this).apply { addView(box) }
         }
         status.text = Repo.sources.joinToString("  •  ") { "${typeIcon(it.type)} ${it.name}" }
+        Repo.recents.firstOrNull()?.let { box.addView(resumeCard(it)) }
         fun row(title: String, items: List<Channel>, ctx: List<Channel> = items) {
             if (items.isEmpty()) return
             box.addView(TextView(this).apply {
@@ -929,6 +1007,37 @@ open class TvHomeActivity : FragmentActivity() {
             textSize = 18f; setTextColor(HINT); setPadding(dp(4), dp(20), dp(4), 0)
         })
         return ScrollView(this).apply { addView(box); isFillViewport = true }
+    }
+
+    /** Grande carte « Reprendre » : une seule touche pour retrouver la dernière chaîne ou le dernier film. */
+    private fun resumeCard(ch: Channel): View = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        isFocusable = true
+        background = ContextCompat.getDrawable(this@TvHomeActivity, R.drawable.bg_card)
+        setPadding(dp(14), dp(10), dp(18), dp(10))
+        setTag(R.id.tag_key, ch.key)
+        val logo = ImageView(this@TvHomeActivity).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+        if (ch.logo.isNotBlank()) com.bumptech.glide.Glide.with(this@TvHomeActivity).load(ch.logo).into(logo)
+        addView(logo, LinearLayout.LayoutParams(dp(120), dp(68)).apply { marginEnd = dp(16) })
+        val texts = LinearLayout(this@TvHomeActivity).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(TextView(this@TvHomeActivity).apply {
+            text = "▶  Reprendre : ${ch.name}"
+            textSize = 20f; setTextColor(Color.WHITE); setTypeface(typeface, Typeface.BOLD); isSingleLine = true
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        val sub = when {
+            ch.isVod -> Library.progress(ch.key)?.let { "Vu à $it % — reprise là où vous vous êtes arrêté" } ?: ch.group
+            else -> Repo.nowNext(ch).first?.let { "En ce moment : ${it.title}" } ?: ch.group
+        }
+        texts.addView(TextView(this@TvHomeActivity).apply { text = sub; textSize = 15f; setTextColor(HINT); isSingleLine = true })
+        addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        setOnClickListener { resumeLast() }
+        setOnLongClickListener { itemMenu(ch, Repo.recents.toList(), null); true }
+        setOnFocusChangeListener { x, f -> x.animate().scaleX(if (f) 1.02f else 1f).scaleY(if (f) 1.02f else 1f).setDuration(120).start() }
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(4); bottomMargin = dp(6)
+        }
     }
 
     private fun welcome(): View = LinearLayout(this).apply {
@@ -973,6 +1082,7 @@ open class TvHomeActivity : FragmentActivity() {
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             val ch = items[position]
             TileAdapter.bind(this@TvHomeActivity, holder.itemView, ch, position)
+            holder.itemView.setTag(R.id.tag_key, ch.key)
             holder.itemView.setOnClickListener { onClick(ch) }
             holder.itemView.setOnLongClickListener { onLong(ch); true }
         }

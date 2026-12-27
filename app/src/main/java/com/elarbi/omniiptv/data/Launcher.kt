@@ -33,7 +33,8 @@ object Launcher {
             val recent = (p.getString("crashes", "") ?: "").split(',').mapNotNull { it.toLongOrNull() }
                 .filter { now - it < 3 * 60_000L } + now
             p.edit().putString("crashes", recent.joinToString(",")).commit()
-            if (recent.size >= 3 && isEnabled(ctx)) {
+            // Lanceur d'origine mis en veille par le débogage sans fil : Omni reste l'accueil (sinon plus aucun).
+            if (recent.size >= 3 && isEnabled(ctx) && p.getString("stockDisabled", "").isNullOrBlank()) {
                 p.edit().putBoolean("autoDisabled", true).putString("crashes", "").commit()
                 ctx.packageManager.setComponentEnabledSetting(
                     ComponentName(ctx.packageName, ALIAS), PackageManager.COMPONENT_ENABLED_STATE_DISABLED,

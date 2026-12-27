@@ -19,6 +19,8 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- Mises à jour d'Omni IPTV reçues sur le réseau, depuis un lien ou une clé USB (installation confirmée par l'utilisateur). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Accordée seulement par le débogage (adb) : rallumer le débogage sans fil pour rétablir le lanceur d'origine. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
 
     <!-- Mode « écran d'accueil » : lister et ouvrir les applications installées (Android 11+). -->
     <queries>

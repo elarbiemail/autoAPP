@@ -285,6 +285,21 @@ class SettingsActivity : FragmentActivity() {
                 Ui.toast(this, "Touchez « Effacer les valeurs par défaut », puis la touche Accueil.")
             }
         }
+        if (com.elarbi.omniiptv.data.WirelessAdb.supported && AppActions.isTv(this)) {
+            if (!(on && isDefault)) link("🏠 Devenir l'écran d'accueil avec le débogage sans fil",
+                "Android 11+ / Google TV : code d'association saisi sur un téléphone, rien à installer sur un ordinateur") {
+                LauncherUi.wirelessSelf(this) { if (!isFinishing) render() }
+            }
+            if (com.elarbi.omniiptv.data.LauncherAdb.stockDisabled(this) || (on && isDefault)) link("↩ Rétablir le lanceur d'origine du téléviseur",
+                if (com.elarbi.omniiptv.data.LauncherAdb.stockDisabled(this)) "Le lanceur Google TV est en veille : il est réactivé" else "Omni cesse d'être l'écran d'accueil") {
+                LauncherUi.wirelessUndo(this) { if (!isFinishing) render() }
+            }
+        }
+        if (com.elarbi.omniiptv.data.WirelessAdb.supported && !AppActions.isTv(this)) {
+            link("📺 Faire d'Omni IPTV l'écran d'accueil d'un téléviseur", "Depuis ce téléphone, avec le code « Débogage sans fil » du téléviseur") {
+                LauncherUi.wirelessRemote(this)
+            }
+        }
         val key = Launcher.keyMode(this)
         val svc = Launcher.serviceEnabled(this)
         if (!(on && isDefault) && !Launcher.keyServiceAvailable(this)) {

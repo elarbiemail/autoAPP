@@ -153,6 +153,147 @@ object LauncherUi {
         }.start()
     }
 
+    // ---------------- Débogage sans fil (Android 11+, Google TV) ----------------
+
+    /**
+     * Sur le téléviseur : écran « Réseau » ouvert, la page web reçoit le code d'association du débogage sans fil
+     * (la fenêtre du téléviseur qui l'affiche doit rester ouverte, d'où la saisie sur un téléphone).
+     */
+    fun wirelessSelf(a: androidx.fragment.app.FragmentActivity, done: () -> Unit = {}) {
+        if (!com.elarbi.omniiptv.data.WirelessAdb.supported) {
+            AlertDialog.Builder(a).setTitle("Débogage sans fil indisponible")
+                .setMessage("Le débogage sans fil existe à partir d'Android 11. Sur ce téléviseur, utilisez la configuration automatique ou le choix de l'application d'accueil.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        val code = (1000..9999).random().toString()
+        var dlg: AlertDialog? = null
+        val rcv = com.elarbi.omniiptv.data.SourceTransfer.Receiver(a, code, { _ -> }, null, null) { r ->
+            a.runOnUiThread {
+                if (r.homeIsOmni) { Launcher.setShowOnHome(true); Launcher.setBootStart(a, true) }
+                dlg?.dismiss()
+                AlertDialog.Builder(a).setTitle(if (r.homeIsOmni) "✅ Omni IPTV est l'écran d'accueil" else "Configuration")
+                    .setMessage(r.text + if (r.homeIsOmni) "
+
+Vous pouvez désactiver le débogage sans fil : Omni le rallume elle-même si un retour en arrière est demandé." else "")
+                    .setPositiveButton("OK") { _, _ -> done() }.show()
+            }
+        }
+        try { rcv.start() } catch (e: Exception) { Ui.toast(a, "Réception impossible : ${e.message}"); return }
+        val ip = com.elarbi.omniiptv.data.SourceTransfer.localAddress()
+        val msg = if (ip == null) "⚠ Réseau introuvable : connectez le téléviseur au Wi-Fi (le débogage sans fil en a besoin)." else
+            "1. Sur un téléphone ou un ordinateur du même Wi-Fi, ouvrez dans le navigateur :
+
+      http://$ip:${rcv.port}
+
+" +
+                "2. Sur le téléviseur : Paramètres › Système › Options pour les développeurs › Débogage sans fil (activé) › " +
+                "« Associer l'appareil avec un code d'association ». Laissez cette fenêtre ouverte.
+
+" +
+                "3. Sur la page, rubrique « Écran d'accueil », saisissez le code à 6 chiffres et le port affichés par le téléviseur, " +
+                "puis « Associer et faire d'Omni l'accueil ».
+
+" +
+                "Quelques secondes plus tard, la touche Accueil ouvre Omni IPTV. Gardez cet écran ouvert pendant ce temps " +
+                "(vous pouvez aller dans les Paramètres, Omni attend en arrière-plan)."
+        dlg = AlertDialog.Builder(a).setTitle("🏠 Devenir l'écran d'accueil (débogage sans fil)")
+            .setMessage(msg)
+            .setPositiveButton("Ouvrir les options pour les développeurs") { _, _ ->
+                try { a.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+                catch (e: Exception) { Launcher.openSystemSettings(a) }
+            }
+            .setNegativeButton("Fermer", null)
+            .setOnDismissListener { rcv.stop() }
+            .create()
+        // Le bouton « Ouvrir » ne doit pas fermer la fenêtre (le serveur doit rester actif).
+        dlg.setOnShowListener {
+            dlg?.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+                try { a.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+                catch (e: Exception) { Launcher.openSystemSettings(a) }
+            }
+        }
+        dlg.show()
+    }
+
+    /** Sur le téléviseur, déjà associé : rétablit le lanceur d'origine (Omni rallume le débogage sans fil si elle peut). */
+    fun wirelessUndo(a: Activity, done: () -> Unit = {}) {
+        val dlg = AlertDialog.Builder(a).setTitle("Rétablir le lanceur d'origine").setMessage("Connexion au débogage sans fil…")
+            .setCancelable(false).create()
+        dlg.show()
+        Thread {
+            val r = try { com.elarbi.omniiptv.data.LauncherAdb.reconnectAndRun(a) { c -> com.elarbi.omniiptv.data.LauncherAdb.undo(c) } }
+            catch (e: Throwable) { com.elarbi.omniiptv.data.LauncherAdb.Report(false, false, listOf("Erreur : ${e.message}")) }
+            a.runOnUiThread {
+                try { dlg.dismiss() } catch (_: Exception) {}
+                if (a.isFinishing) return@runOnUiThread
+                AlertDialog.Builder(a).setTitle(if (r.ok) "Lanceur d'origine rétabli" else "Retour impossible pour l'instant")
+                    .setMessage(r.text + if (!r.ok) "
+
+Activez « Débogage sans fil » dans les options pour les développeurs, puis réessayez " +
+                        "(ou utilisez « Rétablir l'accueil d'origine » sur la page web de l'écran Réseau)." else "")
+                    .setPositiveButton("OK") { _, _ -> done() }.show()
+            }
+        }.start()
+    }
+
+    /**
+     * Depuis un téléphone : le téléviseur affiche le code d'association, on le saisit ici ;
+     * le téléphone configure alors Omni IPTV comme écran d'accueil du téléviseur.
+     */
+    fun wirelessRemote(a: Activity) {
+        val ctx = a
+        fun field(hint: String, digits: Boolean) = android.widget.EditText(ctx).apply {
+            this.hint = hint
+            isSingleLine = true
+            inputType = if (digits) android.text.InputType.TYPE_CLASS_NUMBER else android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        }
+        val host = field("Adresse du téléviseur et port d'association (ex. 192.168.100.43:34479)", false)
+        val code = field("Code d'association (6 chiffres)", true)
+        val conn = field("Port de connexion (facultatif, écran « Débogage sans fil »)", true)
+        val strong = android.widget.CheckBox(ctx).apply { text = "Si le téléviseur impose son lanceur, le mettre en veille (réversible)"; isChecked = true }
+        val box = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(Ui.dp(ctx, 20), Ui.dp(ctx, 8), Ui.dp(ctx, 20), 0)
+            addView(android.widget.TextView(ctx).apply {
+                text = "Sur le téléviseur : Options pour les développeurs › Débogage sans fil › « Associer l'appareil avec un code d'association ». " +
+                    "Recopiez ici ce qu'il affiche (Omni IPTV doit être installée sur le téléviseur)."
+                textSize = 13f
+            })
+            addView(host); addView(code); addView(conn); addView(strong)
+        }
+        AlertDialog.Builder(a).setTitle("📺 Omni IPTV, écran d'accueil d'un téléviseur").setView(box)
+            .setPositiveButton("Configurer") { _, _ -> remoteRun(a, host.text.toString(), code.text.toString(), conn.text.toString(), if (strong.isChecked) "strong" else "soft") }
+            .setNeutralButton("Rétablir l'original") { _, _ -> remoteRun(a, host.text.toString(), code.text.toString(), conn.text.toString(), "undo") }
+            .setNegativeButton("Annuler", null).show()
+    }
+
+    private fun remoteRun(a: Activity, hostPort: String, code: String, conn: String, mode: String) {
+        val t = hostPort.trim().removePrefix("http://").trimEnd('/')
+        val host = t.substringBefore(':')
+        val pairPort = t.substringAfter(':', "").toIntOrNull() ?: 0
+        if (host.isBlank()) { Ui.toast(a, "Adresse du téléviseur manquante"); return }
+        if (code.isNotBlank() && pairPort == 0) { Ui.toast(a, "Ajoutez le port d'association après l'adresse (deux-points)"); return }
+        val dlg = AlertDialog.Builder(a).setTitle("Configuration du téléviseur").setMessage("Association et connexion…").setCancelable(false).create()
+        dlg.show()
+        Thread {
+            val action: (android.content.Context) -> com.elarbi.omniiptv.data.LauncherAdb.Report = when (mode) {
+                "undo" -> { c -> com.elarbi.omniiptv.data.LauncherAdb.undo(c) }
+                "soft" -> { c -> com.elarbi.omniiptv.data.LauncherAdb.setup(c, false) }
+                else -> { c -> com.elarbi.omniiptv.data.LauncherAdb.setup(c, true) }
+            }
+            val r = try {
+                com.elarbi.omniiptv.data.LauncherAdb.remotePairAndRun(a, host, pairPort, code.filter { it.isDigit() }, conn.filter { it.isDigit() }.toIntOrNull(), action)
+            } catch (e: Throwable) { com.elarbi.omniiptv.data.LauncherAdb.Report(false, false, listOf("Erreur : ${e.message}")) }
+            a.runOnUiThread {
+                try { dlg.dismiss() } catch (_: Exception) {}
+                if (a.isFinishing) return@runOnUiThread
+                AlertDialog.Builder(a).setTitle(if (r.homeIsOmni) "✅ Omni IPTV est l'accueil du téléviseur" else "Résultat")
+                    .setMessage(r.text).setPositiveButton("OK", null).show()
+            }
+        }.start()
+    }
+
     /** Version Google TV : pas de touche Accueil (bloquée par Play Protect hors Play Store). */
     fun otherVersion(a: Activity) {
         AlertDialog.Builder(a).setTitle("Touche Accueil non disponible")

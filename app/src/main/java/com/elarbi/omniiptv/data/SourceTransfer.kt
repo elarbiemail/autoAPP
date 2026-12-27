@@ -87,7 +87,8 @@ object SourceTransfer {
         private val ctx: Context, val code: String,
         private val onReceived: (String) -> Unit,
         private val onBackup: ((Backup.Parsed) -> Unit)? = null,
-        private val onUpdate: ((Updates.Info) -> Unit)? = null
+        private val onUpdate: ((Updates.Info) -> Unit)? = null,
+        private val onAdb: ((LauncherAdb.Report) -> Unit)? = null
     ) {
         private var server: ServerSocket? = null
         private var reg: NsdManager.RegistrationListener? = null
@@ -174,6 +175,7 @@ object SourceTransfer {
                 java.net.URLDecoder.decode(it.substringBefore('='), "UTF-8") to java.net.URLDecoder.decode(it.substringAfter('=', ""), "UTF-8")
             }
             if (method == "POST" && path == "/update") { receiveApk(sock, input, headers); return }
+            if (method == "POST" && path == "/adb") { adb(sock, input, headers); return }
             val len = headers["content-length"]?.toIntOrNull() ?: 0
             val max = if (path == "/restore") 25_000_000 else 5_000_000
             if (len > max) { reply(sock, 413, "Fichier trop gros (${len / 1048576} Mo)."); return }
@@ -230,8 +232,36 @@ object SourceTransfer {
 
         private fun page(): String = WebPage.html(
             android.os.Build.MODEL, onBackup != null, onUpdate != null,
-            Updates.currentName(ctx) + " (" + Updates.variantLabel(Updates.variant(ctx)) + ")", ownApk() != null
+            Updates.currentName(ctx) + " (" + Updates.variantLabel(Updates.variant(ctx)) + ")", ownApk() != null,
+            WirelessAdb.supported
         )
+
+        /**
+         * Débogage sans fil du téléviseur : le code d'association est saisi sur la page (la fenêtre du téléviseur
+         * qui l'affiche doit rester ouverte), Omni s'associe puis devient l'écran d'accueil (ou rétablit l'original).
+         */
+        private fun adb(sock: Socket, input: java.io.InputStream, headers: Map<String, String>) {
+            val len = (headers["content-length"]?.toIntOrNull() ?: 0).coerceIn(0, 4096)
+            val bytes = ByteArray(len)
+            var n = 0
+            while (n < len) { val k = input.read(bytes, n, len - n); if (k <= 0) break; n += k }
+            val o = try { JSONObject(String(bytes, 0, n, Charsets.UTF_8)) } catch (e: Exception) { reply(sock, 400, "Données invalides"); return }
+            if (!WirelessAdb.supported) { reply(sock, 400, "Le débogage sans fil demande Android 11 ou plus récent sur le téléviseur."); return }
+            val code = o.optString("code").filter { it.isDigit() }
+            val port = o.optString("port").filter { it.isDigit() }.toIntOrNull()
+            val mode = o.optString("mode")
+            val action: (Context) -> LauncherAdb.Report = when (mode) {
+                "undo" -> { c -> LauncherAdb.undo(c) }
+                "soft" -> { c -> LauncherAdb.setup(c, disableStock = false) }
+                else -> { c -> LauncherAdb.setup(c, disableStock = true) }
+            }
+            val r = try {
+                if (code.length == 6) LauncherAdb.selfPairAndRun(ctx, code, port, action)
+                else LauncherAdb.reconnectAndRun(ctx, action)
+            } catch (e: Throwable) { LauncherAdb.Report(false, false, listOf("Erreur : ${e.message ?: e}")) }
+            reply(sock, if (r.ok) 200 else 400, r.text)
+            onAdb?.invoke(r)
+        }
 
         /** Fichier de l'application installée (un seul fichier : pas de version découpée). */
         private fun ownApk(): java.io.File? {

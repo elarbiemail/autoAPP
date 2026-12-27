@@ -1679,7 +1679,9 @@ class PlayerActivity : FragmentActivity() {
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         if (side.visibility != View.VISIBLE && isOk(keyCode) && list.getOrNull(index)?.isVod == false) {
-            if (!longPressed) list.getOrNull(index)?.let { showInfo(it, null) }
+            if (!longPressed) {
+                if (info.visibility == View.VISIBLE) openSide() else list.getOrNull(index)?.let { showInfo(it, null) }
+            }
             longPressed = false
             return true
         }
@@ -1700,6 +1702,11 @@ class PlayerActivity : FragmentActivity() {
         if (showStats) {
             showStats = false
             statsView.visibility = View.GONE
+            return
+        }
+        if (info.visibility == View.VISIBLE && list.getOrNull(index)?.isVod == false) {
+            info.visibility = View.GONE
+            playerView.requestFocus()
             return
         }
         @Suppress("DEPRECATION")

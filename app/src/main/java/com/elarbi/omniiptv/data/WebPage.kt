@@ -7,7 +7,7 @@ package com.elarbi.omniiptv.data
 object WebPage {
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
-    fun html(model: String, restore: Boolean, update: Boolean, version: String, apk: Boolean): String {
+    fun html(model: String, restore: Boolean, update: Boolean, version: String, apk: Boolean, adb: Boolean = false): String {
         val m = esc(model)
         val v = esc(version)
         val restoreBlock = if (restore) """
@@ -28,6 +28,20 @@ object WebPage {
 <section><h2>📲 Installer Omni IPTV sur un autre appareil</h2>
 <p class="note">Télécharge l'application installée sur ce téléviseur (version $v), par exemple pour un deuxième téléviseur.</p>
 <button type="button" onclick="location.href='/apk'">Télécharger l'application</button>
+</section>""" else ""
+        val adbSection = if (adb) """
+<section id="adb"><h2>🏠 Faire d'Omni IPTV l'écran d'accueil du téléviseur</h2>
+<p class="note">1. Sur le téléviseur : Paramètres › Système › Options pour les développeurs › Débogage sans fil (activé) › « Associer l'appareil avec un code d'association ». <b>Laissez cette fenêtre ouverte.</b><br>
+2. Saisissez ici le code à 6 chiffres et le port (les chiffres après les deux-points de « Adresse IP et port »).</p>
+<label for="ac">Code d'association (6 chiffres)</label>
+<input id="ac" class="code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" style="width:7.5em">
+<label for="ap">Port d'association (facultatif)</label>
+<input id="ap" class="code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" style="width:6em;letter-spacing:4px">
+<label style="margin-top:14px"><input id="as" type="checkbox" checked> Si le téléviseur impose son lanceur, le mettre en veille (réversible)</label>
+<button id="ab" type="button" onclick="adb(document.getElementById('as').checked?'strong':'soft')">Associer et faire d'Omni l'accueil</button>
+<button type="button" style="background:#33414f;color:#fff" onclick="adb('undo')">Rétablir l'accueil d'origine</button>
+<div id="am" class="msg"></div>
+<p class="note">Déjà associé une fois ? Laissez le code vide : Omni se reconnecte (le débogage sans fil doit être activé).</p>
 </section>""" else ""
         return """<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
@@ -60,6 +74,7 @@ $restoreBlock
 <div id="gm" class="msg"></div>
 <p class="note">Sources, listes de favoris, réglages, reprises de lecture. Le fichier contient vos identifiants (comptes, portails MAC) : gardez-le pour vous.</p>
 </section>
+$adbSection
 $updateSection
 $apkSection
 </main>
@@ -91,6 +106,14 @@ function sendApk(){
  if(!/\.apk${'$'}/i.test(f.name)){show('um','Ce fichier n\'est pas un .apk.','err');return;}
  var b=document.getElementById('ub');b.disabled=true;show('um','Envoi : 0 %','wait');
  post('/update',f,'application/vnd.android.package-archive',c,b,'um');}
+function adb(mode){
+ var c=document.getElementById('ac').value.replace(/\s/g,'');var p=document.getElementById('ap').value.replace(/\s/g,'');
+ if(c&&!/^[0-9]{6}${'$'}/.test(c)){show('am','Le code d\'association fait 6 chiffres.','err');return;}
+ var b=document.getElementById('ab');b.disabled=true;show('am','Association et configuration en cours… (jusqu\'à 30 secondes)','wait');
+ var x=new XMLHttpRequest();x.open('POST','/adb');x.setRequestHeader('Content-Type','application/json; charset=utf-8');
+ x.onload=function(){b.disabled=false;show('am',x.responseText||('Erreur '+x.status),x.status==200?'ok':'err');};
+ x.onerror=function(){b.disabled=false;show('am',LOST,'err');};
+ x.send(JSON.stringify({code:c,port:p,mode:mode}));}
 function getBackup(){var c=code('gm');if(c==null)return;location.href='/backup?code='+c;}
 </script>
 </body></html>"""
