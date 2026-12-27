@@ -173,28 +173,18 @@ object LauncherUi {
                 if (r.homeIsOmni) { Launcher.setShowOnHome(true); Launcher.setBootStart(a, true) }
                 dlg?.dismiss()
                 AlertDialog.Builder(a).setTitle(if (r.homeIsOmni) "✅ Omni IPTV est l'écran d'accueil" else "Configuration")
-                    .setMessage(r.text + if (r.homeIsOmni) "
-
-Vous pouvez désactiver le débogage sans fil : Omni le rallume elle-même si un retour en arrière est demandé." else "")
+                    .setMessage(r.text + if (r.homeIsOmni) "\n\nVous pouvez désactiver le débogage sans fil : Omni le rallume elle-même si un retour en arrière est demandé." else "")
                     .setPositiveButton("OK") { _, _ -> done() }.show()
             }
         }
         try { rcv.start() } catch (e: Exception) { Ui.toast(a, "Réception impossible : ${e.message}"); return }
         val ip = com.elarbi.omniiptv.data.SourceTransfer.localAddress()
         val msg = if (ip == null) "⚠ Réseau introuvable : connectez le téléviseur au Wi-Fi (le débogage sans fil en a besoin)." else
-            "1. Sur un téléphone ou un ordinateur du même Wi-Fi, ouvrez dans le navigateur :
-
-      http://$ip:${rcv.port}
-
-" +
+            "1. Sur un téléphone ou un ordinateur du même Wi-Fi, ouvrez dans le navigateur :\n\n      http://$ip:${rcv.port}\n\n" +
                 "2. Sur le téléviseur : Paramètres › Système › Options pour les développeurs › Débogage sans fil (activé) › " +
-                "« Associer l'appareil avec un code d'association ». Laissez cette fenêtre ouverte.
-
-" +
+                "« Associer l'appareil avec un code d'association ». Laissez cette fenêtre ouverte.\n\n" +
                 "3. Sur la page, rubrique « Écran d'accueil », saisissez le code à 6 chiffres et le port affichés par le téléviseur, " +
-                "puis « Associer et faire d'Omni l'accueil ».
-
-" +
+                "puis « Associer et faire d'Omni l'accueil ».\n\n" +
                 "Quelques secondes plus tard, la touche Accueil ouvre Omni IPTV. Gardez cet écran ouvert pendant ce temps " +
                 "(vous pouvez aller dans les Paramètres, Omni attend en arrière-plan)."
         dlg = AlertDialog.Builder(a).setTitle("🏠 Devenir l'écran d'accueil (débogage sans fil)")
@@ -228,9 +218,7 @@ Vous pouvez désactiver le débogage sans fil : Omni le rallume elle-même si un
                 try { dlg.dismiss() } catch (_: Exception) {}
                 if (a.isFinishing) return@runOnUiThread
                 AlertDialog.Builder(a).setTitle(if (r.ok) "Lanceur d'origine rétabli" else "Retour impossible pour l'instant")
-                    .setMessage(r.text + if (!r.ok) "
-
-Activez « Débogage sans fil » dans les options pour les développeurs, puis réessayez " +
+                    .setMessage(r.text + if (!r.ok) "\n\nActivez « Débogage sans fil » dans les options pour les développeurs, puis réessayez " +
                         "(ou utilisez « Rétablir l'accueil d'origine » sur la page web de l'écran Réseau)." else "")
                     .setPositiveButton("OK") { _, _ -> done() }.show()
             }
