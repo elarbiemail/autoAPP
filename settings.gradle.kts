@@ -6,7 +6,7 @@ dependencyResolutionManagement {
     repositories {
         google(); mavenCentral()
         // Débogage sans fil (association et connexion chiffrée) : bibliothèque libadb-android.
-        maven { url = uri("https://jitpack.io"); content { includeGroup("com.github.MuntashirAkon") } }
+        maven { url = uri("https://jitpack.io"); content { includeGroupByRegex("com\\.github\\.MuntashirAkon.*") } }
     }
 }
 rootProject.name = "OmniIPTV"
