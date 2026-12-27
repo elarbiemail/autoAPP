@@ -253,15 +253,25 @@ object LauncherAdb {
     } catch (e: Exception) { emptySet() }
 
     /** Fait d'Omni IPTV l'écran d'accueil ; [disableStock] : met aussi en veille le lanceur imposé par le téléviseur. */
-    fun setup(ctx: Context, disableStock: Boolean): Report {
+    fun setup(ctx: Context, disableStock: Boolean, local: Boolean): Report {
         val lines = ArrayList<String>()
-        run(ctx, lines, "Écran d'accueil d'Omni activé", "pm enable $HOME")
+        // Android 14 refuse au débogage d'activer l'écran d'accueil d'une application : Omni l'active elle-même.
+        if (local) {
+            try { Launcher.setEnabled(ctx, true); lines += "✓ Écran d'accueil d'Omni activé" } catch (e: Exception) { lines += "⚠ Écran d'accueil d'Omni : ${e.message}" }
+        } else {
+            val out = try { WirelessAdb.shell(ctx, "pm enable $HOME") } catch (e: Exception) { e.message.orEmpty() }
+            if (out.contains("Exception")) {
+                lines += "ℹ Sur le téléviseur, ouvrez Omni IPTV › Réglages › Lanceur › « Utiliser Omni IPTV comme écran d'accueil » (Android ne permet pas de l'activer à distance), puis relancez cette configuration."
+            } else lines += "✓ Écran d'accueil d'Omni activé"
+        }
         run(ctx, lines, "Autorisation « paramètres sécurisés » accordée", "pm grant $PKG android.permission.WRITE_SECURE_SETTINGS")
         run(ctx, lines, "Omni IPTV choisie comme application d'accueil", "cmd package set-home-activity --user 0 $HOME")
         run(ctx, lines, "Rôle « écran d'accueil » attribué à Omni", "cmd role add-role-holder --user 0 android.app.role.HOME $PKG")
         var home = currentHome(ctx)
         val stock = installed(ctx).let { all -> STOCK.filter { it in all } }
-        if (home != PKG && disableStock && stock.isNotEmpty()) {
+        // Le lanceur d'origine n'est mis en veille que si l'écran d'accueil d'Omni est bien actif (sinon : écran vide).
+        val omniReady = try { WirelessAdb.shell(ctx, "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME").contains("$PKG/") } catch (e: Exception) { false }
+        if (home != PKG && disableStock && stock.isNotEmpty() && omniReady) {
             for (p in stock) run(ctx, lines, "Lanceur d'origine « $p » mis en veille", "pm disable-user --user 0 $p")
             ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE).edit()
                 .putString("stockDisabled", stock.joinToString(",")).apply()
@@ -280,7 +290,7 @@ object LauncherAdb {
     }
 
     /** Rétablit le lanceur d'origine du téléviseur. */
-    fun undo(ctx: Context): Report {
+    fun undo(ctx: Context, local: Boolean): Report {
         val lines = ArrayList<String>()
         val p = ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE)
         val all = installed(ctx)
@@ -290,7 +300,8 @@ object LauncherAdb {
         stock.firstOrNull { it in all && it != "com.google.android.tungsten.setupwraith" }?.let {
             run(ctx, lines, "Rôle d'accueil rendu à « $it »", "cmd role add-role-holder --user 0 android.app.role.HOME $it")
         }
-        run(ctx, lines, "Écran d'accueil d'Omni désactivé", "pm disable $HOME")
+        // Sur le téléviseur lui-même, Omni retire son écran d'accueil une fois le lanceur d'origine revenu.
+        if (local && Launcher.canLeave(ctx)) try { Launcher.setEnabled(ctx, false); lines += "✓ Écran d'accueil d'Omni retiré" } catch (_: Exception) {}
         p.edit().remove("stockDisabled").putBoolean("adbHome", false).apply()
         try { WirelessAdb.shell(ctx, "am start -a android.intent.action.MAIN -c android.intent.category.HOME") } catch (_: Exception) {}
         lines += "Le lanceur d'origine est rétabli."

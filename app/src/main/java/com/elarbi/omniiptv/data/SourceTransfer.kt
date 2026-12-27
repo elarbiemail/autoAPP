@@ -251,9 +251,9 @@ object SourceTransfer {
             val port = o.optString("port").filter { it.isDigit() }.toIntOrNull()
             val mode = o.optString("mode")
             val action: (Context) -> LauncherAdb.Report = when (mode) {
-                "undo" -> { c -> LauncherAdb.undo(c) }
-                "soft" -> { c -> LauncherAdb.setup(c, disableStock = false) }
-                else -> { c -> LauncherAdb.setup(c, disableStock = true) }
+                "undo" -> { c -> LauncherAdb.undo(c, local = true) }
+                "soft" -> { c -> LauncherAdb.setup(c, disableStock = false, local = true) }
+                else -> { c -> LauncherAdb.setup(c, disableStock = true, local = true) }
             }
             val r = try {
                 if (code.length == 6) LauncherAdb.selfPairAndRun(ctx, code, port, action)

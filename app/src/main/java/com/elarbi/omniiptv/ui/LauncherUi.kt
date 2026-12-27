@@ -32,7 +32,7 @@ object LauncherUi {
                 Launcher.openHome(a)
                 watch(a, System.currentTimeMillis(), done)
             }
-            .setNegativeButton("Annuler") { _, _ -> Launcher.setEnabled(a, false); done() }
+            .setNegativeButton("Annuler") { _, _ -> if (Launcher.canLeave(a)) Launcher.setEnabled(a, false); done() }
             .show()
     }
 
@@ -212,7 +212,7 @@ object LauncherUi {
             .setCancelable(false).create()
         dlg.show()
         Thread {
-            val r = try { com.elarbi.omniiptv.data.LauncherAdb.reconnectAndRun(a) { c -> com.elarbi.omniiptv.data.LauncherAdb.undo(c) } }
+            val r = try { com.elarbi.omniiptv.data.LauncherAdb.reconnectAndRun(a) { c -> com.elarbi.omniiptv.data.LauncherAdb.undo(c, local = true) } }
             catch (e: Throwable) { com.elarbi.omniiptv.data.LauncherAdb.Report(false, false, listOf("Erreur : ${e.message}")) }
             a.runOnUiThread {
                 try { dlg.dismiss() } catch (_: Exception) {}
@@ -266,9 +266,9 @@ object LauncherUi {
         dlg.show()
         Thread {
             val action: (android.content.Context) -> com.elarbi.omniiptv.data.LauncherAdb.Report = when (mode) {
-                "undo" -> { c -> com.elarbi.omniiptv.data.LauncherAdb.undo(c) }
-                "soft" -> { c -> com.elarbi.omniiptv.data.LauncherAdb.setup(c, false) }
-                else -> { c -> com.elarbi.omniiptv.data.LauncherAdb.setup(c, true) }
+                "undo" -> { c -> com.elarbi.omniiptv.data.LauncherAdb.undo(c, local = false) }
+                "soft" -> { c -> com.elarbi.omniiptv.data.LauncherAdb.setup(c, false, local = false) }
+                else -> { c -> com.elarbi.omniiptv.data.LauncherAdb.setup(c, true, local = false) }
             }
             val r = try {
                 com.elarbi.omniiptv.data.LauncherAdb.remotePairAndRun(a, host, pairPort, code.filter { it.isDigit() }, conn.filter { it.isDigit() }.toIntOrNull(), action)
@@ -312,6 +312,15 @@ object LauncherUi {
 
     /** Rend la main au lanceur d'origine du téléviseur. */
     fun leaveHome(a: Activity) {
+        // Lanceur du téléviseur en veille : retirer Omni laisserait un écran vide. On le réactive d'abord.
+        if (!Launcher.canLeave(a)) {
+            AlertDialog.Builder(a).setTitle("Omni IPTV est le seul écran d'accueil")
+                .setMessage("Le lanceur d'origine du téléviseur est en veille. Pour y revenir, il faut d'abord le réactiver " +
+                    "par le débogage sans fil (Omni s'en charge si elle a déjà été associée).")
+                .setPositiveButton("Réactiver le lanceur d'origine") { _, _ -> wirelessUndo(a) }
+                .setNegativeButton("Annuler", null).show()
+            return
+        }
         AlertDialog.Builder(a).setTitle("Revenir à l'écran d'accueil d'origine ?")
             .setMessage("La touche Accueil (maison) ouvrira de nouveau le lanceur du téléviseur. Omni IPTV reste installée et s'ouvre depuis la liste des applications.")
             .setPositiveButton("Revenir") { _, _ ->

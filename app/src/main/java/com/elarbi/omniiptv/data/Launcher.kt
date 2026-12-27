@@ -33,8 +33,8 @@ object Launcher {
             val recent = (p.getString("crashes", "") ?: "").split(',').mapNotNull { it.toLongOrNull() }
                 .filter { now - it < 3 * 60_000L } + now
             p.edit().putString("crashes", recent.joinToString(",")).commit()
-            // Lanceur d'origine mis en veille par le débogage sans fil : Omni reste l'accueil (sinon plus aucun).
-            if (recent.size >= 3 && isEnabled(ctx) && p.getString("stockDisabled", "").isNullOrBlank()) {
+            // Lanceur d'origine en veille (débogage sans fil) : Omni reste l'accueil, sinon il n'y en aurait plus aucun.
+            if (recent.size >= 3 && isEnabled(ctx) && otherHomes(ctx).isNotEmpty()) {
                 p.edit().putBoolean("autoDisabled", true).putString("crashes", "").commit()
                 ctx.packageManager.setComponentEnabledSetting(
                     ComponentName(ctx.packageName, ALIAS), PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
@@ -308,6 +308,9 @@ object Launcher {
             else App(ai.packageName, ai.name, ri.loadLabel(pm)?.toString() ?: ai.packageName, false)
         }.distinctBy { it.pkg }
     }
+
+    /** Un autre écran d'accueil existe (sinon, retirer celui d'Omni laisserait le téléviseur sans accueil). */
+    fun canLeave(ctx: Context) = otherHomes(ctx).isNotEmpty()
 
     fun launchHome(ctx: Context, a: App): Boolean = try {
         stockAllowed = true
