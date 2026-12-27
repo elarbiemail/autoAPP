@@ -14,6 +14,14 @@ object Prefs {
         get() = p.getString("startView", "rows") ?: "rows"
         set(v) = p.edit().putString("startView", v).apply()
 
+    /** Touche Accueil pendant une chaîne (Omni écran d'accueil) : barre superposée au lieu de quitter l'image. */
+    var homeDock: Boolean
+        get() = p.getBoolean("homeDock", true)
+        set(v) = p.edit().putBoolean("homeDock", v).apply()
+    /** Aperçu vidéo de la chaîne dans la vitrine de l'accueil. */
+    var heroPreview: Boolean
+        get() = p.getBoolean("heroPreview", true)
+        set(v) = p.edit().putBoolean("heroPreview", v).apply()
     var autoPlayLast: Boolean
         get() = p.getBoolean("autoPlayLast", false)
         set(v) = p.edit().putBoolean("autoPlayLast", v).apply()

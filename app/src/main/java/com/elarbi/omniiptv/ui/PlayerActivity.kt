@@ -35,6 +35,7 @@ import com.bumptech.glide.Glide
 import com.elarbi.omniiptv.R
 import com.elarbi.omniiptv.data.Library
 import com.elarbi.omniiptv.data.Prefs
+import com.elarbi.omniiptv.data.RemoteKeys
 import com.elarbi.omniiptv.data.Repo
 import com.elarbi.omniiptv.data.StreamResolver
 import com.elarbi.omniiptv.data.TunerSource
@@ -71,6 +72,9 @@ class PlayerActivity : FragmentActivity() {
     private lateinit var statsView: TextView
     private lateinit var rowAdapter: ChannelRowAdapter
     private lateinit var tvView: android.media.tv.TvView
+    private lateinit var dock: PlayerDock
+    private var stoppedAt = 0L
+    private val pauseRun = Runnable { if (!started) player.pause() }
     private var tunerFailed = false
     /** Fermeture en cours : plus aucune mise à jour de l'écran (évite les plantages sur Android 7). */
     private var closing = false
@@ -185,6 +189,8 @@ class PlayerActivity : FragmentActivity() {
         numberView = findViewById(R.id.number)
         statsView = findViewById(R.id.stats)
         tvView = findViewById(R.id.tv_view)
+        dock = PlayerDock(this, playerView.parent as android.widget.FrameLayout)
+        dock.onRecent = { c -> playChannel(c) }
         tvView.setCallback(object : android.media.tv.TvView.TvInputCallback() {
             override fun onVideoAvailable(inputId: String) {
                 tStatus.text = ""
@@ -271,6 +277,8 @@ class PlayerActivity : FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Touche Accueil pendant la chaîne : seulement la barre, la lecture continue.
+        if (intent.getBooleanExtra("dock", false)) { wantDock = false; handler.post { showDock() }; return }
         setIntent(intent)
         start(intent)
     }
@@ -1621,9 +1629,13 @@ class PlayerActivity : FragmentActivity() {
     private fun isOk(k: Int) = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            android.util.Log.i("OmniKey", "lecteur ${KeyEvent.keyCodeToString(event.keyCode)} (${event.keyCode}) scan=${event.scanCode}")
+            if (::dock.isInitialized && dock.isShown()) dock.touch()
+        }
         val ch = list.getOrNull(index)
         // Pour les films : ↑ ouvre les options quand la barre de lecture est masquée.
-        if (event.action == KeyEvent.ACTION_DOWN && ch?.isVod == true && side.visibility != View.VISIBLE &&
+        if (event.action == KeyEvent.ACTION_DOWN && ch?.isVod == true && side.visibility != View.VISIBLE && !dock.isShown() &&
             event.keyCode == KeyEvent.KEYCODE_DPAD_UP && !playerView.isControllerFullyVisible
         ) {
             options()
@@ -1640,11 +1652,26 @@ class PlayerActivity : FragmentActivity() {
             else -> -1
         }
         if (d >= 0) { digit(d); return true }
+        // Barre superposée ouverte : flèches et OK pour ses cases, CH+/CH− zappent sans la fermer.
+        if (dock.isShown()) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_CHANNEL_UP -> { zap(1); dock.update(list.getOrNull(index), index + 1); return true }
+                KeyEvent.KEYCODE_CHANNEL_DOWN -> { zap(-1); dock.update(list.getOrNull(index), index + 1); return true }
+                KeyEvent.KEYCODE_MENU -> { dock.hide(); playerView.requestFocus(); return true }
+            }
+            return super.onKeyDown(keyCode, event)
+        }
+        // Touches de couleur et autres touches réglées par l'utilisateur (Réglages › Touches de la télécommande).
+        RemoteKeys.action(RemoteKeys.PLAYER, keyCode)?.let { act ->
+            if (event.repeatCount == 0) runKeyAction(act)
+            return true
+        }
         when (keyCode) {
             KeyEvent.KEYCODE_CHANNEL_UP -> { zap(1); return true }
             KeyEvent.KEYCODE_CHANNEL_DOWN -> { zap(-1); return true }
             KeyEvent.KEYCODE_LAST_CHANNEL -> { if (previousIndex in list.indices) goTo(previousIndex); return true }
-            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SETTINGS -> { options(); return true }
+            KeyEvent.KEYCODE_MENU -> { if (AppActions.isTv(this)) showDock() else options(); return true }
+            KeyEvent.KEYCODE_SETTINGS -> { options(); return true }
             KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK, KeyEvent.KEYCODE_PROG_YELLOW -> { audioMenu(); return true }
             KeyEvent.KEYCODE_CAPTIONS, KeyEvent.KEYCODE_PROG_BLUE -> { subtitleMenu(); return true }
             KeyEvent.KEYCODE_PROG_RED, KeyEvent.KEYCODE_BOOKMARK -> { toggleFav(); return true }
@@ -1678,7 +1705,7 @@ class PlayerActivity : FragmentActivity() {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (side.visibility != View.VISIBLE && isOk(keyCode) && list.getOrNull(index)?.isVod == false) {
+        if (side.visibility != View.VISIBLE && !dock.isShown() && isOk(keyCode) && list.getOrNull(index)?.isVod == false) {
             if (!longPressed) {
                 if (info.visibility == View.VISIBLE) openSide() else list.getOrNull(index)?.let { showInfo(it, null) }
             }
@@ -1692,6 +1719,11 @@ class PlayerActivity : FragmentActivity() {
     override fun onBackPressed() {
         if (phoneUi && !portraitPhone() && !isInPictureInPictureMode && side.visibility != View.VISIBLE) {
             requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            return
+        }
+        if (dock.isShown()) {
+            dock.hide()
+            playerView.requestFocus()
             return
         }
         if (side.visibility == View.VISIBLE) {
@@ -1711,6 +1743,105 @@ class PlayerActivity : FragmentActivity() {
         }
         @Suppress("DEPRECATION")
         super.onBackPressed()
+    }
+
+    // ---------------- Barre superposée (touche Accueil ou ≡ pendant la lecture) ----------------
+    private fun showDock() {
+        if (closing || isDestroyed || portraitPhone() || isInPictureInPictureMode) return
+        side.visibility = View.GONE
+        info.visibility = View.GONE
+        val ch = list.getOrNull(index)
+        val items = ArrayList<PlayerDock.Item>()
+        items += PlayerDock.Item("☰", "Chaînes", ThemeManager.accent) { openSide() }
+        items += PlayerDock.Item("📅", "Guide TV", 0xFF3E8BFF.toInt()) { startActivity(Intent(this, GuideActivity::class.java)) }
+        if (previousIndex in list.indices) items += PlayerDock.Item("↩", "Précédente", 0xFFE5484D.toInt()) { goTo(previousIndex) }
+        items += PlayerDock.Item("★", "Mes listes", 0xFF7C5CFF.toInt()) { openSide(); showSideLists() }
+        items += PlayerDock.Item("🔊", "Audio, sous-t.", 0xFF2F9E77.toInt()) { options() }
+        items += PlayerDock.Item("▦", "Multi-écran", 0xFF1F7A8C.toInt()) { startActivity(Intent(this, MultiViewActivity::class.java)) }
+        items += PlayerDock.Item("📱", "Applications", 0xFF3A4458.toInt()) { openHomeSection("APPS") }
+        items += PlayerDock.Item("⇄", "Entrées", 0xFF3A4458.toInt()) { LauncherUi.inputs(this) { c -> playChannel(c) } }
+        items += PlayerDock.Item("🏠", "Accueil", 0xFF3A4458.toInt()) { openHomeSection("HOME") }
+        items += PlayerDock.Item("⚙", "Réglages", 0xFF3A4458.toInt()) { startActivity(Intent(this, SettingsActivity::class.java)) }
+        dock.show(ch, index + 1, items, Repo.recents.toList())
+    }
+
+    /** Ouvre une rubrique de l'accueil d'Omni (écran d'accueil du téléviseur ou accueil de l'application). */
+    private fun openHomeSection(section: String) {
+        val home = LauncherUi.homeInstance?.get() != null
+        val i = Intent(this, if (home) HomeLauncherActivity::class.java else TvHomeActivity::class.java).putExtra("section", section)
+        if (home) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        try { startActivity(i) } catch (_: Exception) { finish(); return }
+        if (!home) finish()
+    }
+
+    /** Chaîne choisie hors de la liste en cours (récentes, entrée du téléviseur). */
+    private fun playChannel(c: Channel) {
+        val i = list.indexOfFirst { it.key == c.key }
+        if (i >= 0) { goTo(i); return }
+        saveProgress(true)
+        previousIndex = -1
+        val rec = Repo.recents.filter { !it.isVod }
+        list = if (rec.any { it.key == c.key }) rec else listOf(c)
+        listOrigin = if (list.size > 1) "recent" else ""
+        listTitle = if (list.size > 1) "🕘 Récentes" else null
+        Repo.playContext = list
+        rowAdapter.items = list
+        rowAdapter.notifyDataSetChanged()
+        index = list.indexOfFirst { it.key == c.key }.coerceAtLeast(0)
+        playCurrent()
+    }
+
+    private fun runKeyAction(act: String) {
+        val ch = list.getOrNull(index)
+        when (act) {
+            RemoteKeys.A_DOCK -> showDock()
+            RemoteKeys.A_FAV -> toggleFav()
+            RemoteKeys.A_GUIDE -> startActivity(Intent(this, GuideActivity::class.java))
+            RemoteKeys.A_AUDIO -> audioMenu()
+            RemoteKeys.A_SUBS -> subtitleMenu()
+            RemoteKeys.A_INFO -> ch?.let { showInfo(it, null) }
+            RemoteKeys.A_LIST -> openSide()
+            RemoteKeys.A_LISTS -> { openSide(); showSideLists() }
+            RemoteKeys.A_PREVIOUS -> if (previousIndex in list.indices) goTo(previousIndex)
+            RemoteKeys.A_OPTIONS -> options()
+            RemoteKeys.A_MULTI -> startActivity(Intent(this, MultiViewActivity::class.java))
+            RemoteKeys.A_STATS -> { showStats = !showStats; statsView.visibility = if (showStats) View.VISIBLE else View.GONE }
+            RemoteKeys.A_APPS -> openHomeSection("APPS")
+            RemoteKeys.A_HOME -> openHomeSection("HOME")
+            RemoteKeys.A_SEARCH -> startActivity(Intent(this, SearchActivity::class.java))
+            RemoteKeys.A_SETTINGS -> startActivity(Intent(this, SettingsActivity::class.java))
+            RemoteKeys.A_SLEEP -> sleepMenu()
+            RemoteKeys.A_ASPECT -> aspectMenu()
+        }
+    }
+
+    companion object {
+        @Volatile private var pausedAt = 0L
+        @Volatile private var pausedLive = false
+        @Volatile private var pausedWithDock = false
+        @Volatile private var wantDock = false
+        @Volatile private var taskRef = -1
+
+        /**
+         * Touche Accueil pendant une chaîne, Omni étant l'écran d'accueil : on revient aussitôt à la chaîne
+         * avec la barre superposée (comme les grands téléviseurs). Un deuxième appui, barre ouverte, ouvre l'accueil.
+         */
+        fun bounceBack(a: android.app.Activity): Boolean {
+            val recent = System.currentTimeMillis() - pausedAt < 1200
+            val ok = recent && pausedLive && !pausedWithDock && Prefs.homeDock
+            pausedAt = 0L
+            if (!ok) return false
+            wantDock = true
+            try {
+                val am = a.getSystemService(android.app.ActivityManager::class.java)
+                if (taskRef > 0 && am != null) { am.moveTaskToFront(taskRef, 0); return true }
+            } catch (_: Throwable) {}
+            return try {
+                a.startActivity(Intent(a, PlayerActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT).putExtra("dock", true))
+                true
+            } catch (_: Throwable) { wantDock = false; false }
+        }
     }
 
     /** Réseau coupé puis rétabli : relance immédiate de la chaîne. */
@@ -1738,25 +1869,49 @@ class PlayerActivity : FragmentActivity() {
         try { getSystemService(android.net.ConnectivityManager::class.java)?.registerDefaultNetworkCallback(netCallback) } catch (_: Throwable) {}
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (wantDock) { wantDock = false; handler.post { showDock() } }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        val ch = list.getOrNull(index)
+        pausedAt = System.currentTimeMillis()
+        pausedLive = ch != null && !ch.isVod && tvView.visibility != View.VISIBLE && !isFinishing && !isInPictureInPictureMode
+        pausedWithDock = dock.isShown()
+        taskRef = taskId
+    }
+
     override fun onStop() {
         started = false
+        stoppedAt = System.currentTimeMillis()
+        // Omni écran d'accueil : la touche Accueil ramène aussitôt la chaîne avec la barre ; on ne coupe pas tout de suite.
+        val bounce = pausedLive && !pausedWithDock && Prefs.homeDock && LauncherUi.homeInstance?.get() != null
+        dock.hide()
         endSession()
         handler.removeCallbacks(stallRun)
         try { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(netCallback) } catch (_: Throwable) {}
         saveProgress(true)
         super.onStop()
-        player.pause()
+        if (bounce) { handler.removeCallbacks(pauseRun); handler.postDelayed(pauseRun, 1500) } else player.pause()
         if (tvView.visibility == View.VISIBLE) tvView.reset()
         if (isInPictureInPictureMode) finish()
     }
 
     override fun onRestart() {
         super.onRestart()
+        handler.removeCallbacks(pauseRun)
+        // Retour immédiat (touche Accueil → barre) : la chaîne n'a pas été coupée, inutile de la relancer.
+        val quick = System.currentTimeMillis() - stoppedAt < 1500 && player.playWhenReady && player.playerError == null &&
+            player.mediaItemCount > 0 && tvView.visibility != View.VISIBLE
+        if (quick) { list.getOrNull(index)?.let { startSession(it) }; player.play(); return }
         if (list.isNotEmpty()) playCurrent()
     }
 
     override fun onDestroy() {
         closing = true
+        dock.release()
         try { resumeDialog?.dismiss() } catch (_: Throwable) {}
         handler.removeCallbacksAndMessages(null)
         try { tvView.setCallback(null); tvView.reset() } catch (_: Throwable) {}

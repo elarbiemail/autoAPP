@@ -114,7 +114,7 @@ open class TvHomeActivity : FragmentActivity() {
     private val previewRun = Runnable { startPreview() }
     private var digits = ""
     private val zapRun = Runnable { zapToNumber() }
-    private var liveList: ListView? = null
+    private var liveList: android.widget.AbsListView? = null
 
     // Gestion des listes : sélection mémorisée
     private var mgrSource: String? = null
@@ -359,7 +359,7 @@ open class TvHomeActivity : FragmentActivity() {
             v.setOnLongClickListener { keepTile = row to position; t.onLong?.invoke(); t.onLong != null }
             v.setOnFocusChangeListener { x, f ->
                 x.animate().scaleX(if (f) 1.07f else 1f).scaleY(if (f) 1.07f else 1f).setDuration(120).start()
-                if (f) heroSet(t.label, t.sub.ifBlank { "Application" }, "OK : ouvrir  •  OK maintenu : favori, déplacer, masquer", d ?: t.res)
+                if (f) heroSet(t.label, t.sub.ifBlank { "Application" }, "OK : ouvrir  •  OK maintenu : favori, déplacer, masquer", d ?: t.res, "APPLICATION")
             }
             // Bannière d'application (Google TV) : l'image occupe toute la vignette, aux coins arrondis.
             if (t.wide && d != null) ThemeManager.round(img, ThemeManager.cardRadius(this@TvHomeActivity))
@@ -566,6 +566,8 @@ open class TvHomeActivity : FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Touche Accueil pendant une chaîne : la chaîne revient aussitôt, avec la barre superposée.
+        if (isHome && intent.hasCategory(Intent.CATEGORY_HOME) && PlayerActivity.bounceBack(this)) return
         setIntent(intent)
         val target = intent.getStringExtra("section")?.let { n -> Sec.values().firstOrNull { it.name.equals(n, true) } }
         when {
@@ -641,7 +643,7 @@ open class TvHomeActivity : FragmentActivity() {
     }
 
     private fun show(s: Sec) {
-        if (sec == Sec.LIVE && s != Sec.LIVE) stopPreview()
+        stopPreview()
         sec = s
         for ((k, v) in railItems) {
             v.isActivated = k == s
@@ -803,7 +805,7 @@ open class TvHomeActivity : FragmentActivity() {
                         }
                     }
                     is android.widget.AbsListView -> {
-                        val items = (v.adapter as? ChannelRowAdapter)?.items ?: (v.adapter as? TileAdapter)?.items
+                        val items = (v.adapter as? ChannelRowAdapter)?.items ?: (v.adapter as? TileAdapter)?.items ?: (v.adapter as? LiveTileAdapter)?.items
                         val i = items?.indexOfFirst { it.key == key } ?: -1
                         if (i >= 0) { v.requestFocus(); v.setSelection(i); return true }
                     }
@@ -857,6 +859,11 @@ open class TvHomeActivity : FragmentActivity() {
             startActivity(Intent(this, SettingsActivity::class.java)); return true
         }
         if (keyCode == KeyEvent.KEYCODE_SEARCH) { startActivity(Intent(this, SearchActivity::class.java)); return true }
+        // Touches de couleur et touches réglées (Réglages › Touches de la télécommande).
+        if (currentFocus !is EditText) com.elarbi.omniiptv.data.RemoteKeys.action(com.elarbi.omniiptv.data.RemoteKeys.HOME, keyCode)?.let { act ->
+            if (event.repeatCount == 0) homeKey(act)
+            return true
+        }
         // CH+ / CH− / Lecture : on retrouve la télévision là où on l'a laissée (comme sur un décodeur).
         if (keyCode in listOf(KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY,
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_LAST_CHANNEL) && currentFocus !is EditText && resumeLast()) return true
@@ -877,6 +884,24 @@ open class TvHomeActivity : FragmentActivity() {
             return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    /** Action d'une touche réglée, sur l'accueil. */
+    private fun homeKey(act: String) {
+        val K = com.elarbi.omniiptv.data.RemoteKeys
+        when (act) {
+            K.A_RESUME -> if (!resumeLast()) Ui.toast(this, "Aucune chaîne regardée pour l'instant.")
+            K.A_LIVE -> { show(Sec.LIVE); focusContent() }
+            K.A_MOVIES -> { show(Sec.MOVIES); focusContent() }
+            K.A_SERIES -> { show(Sec.SERIES); focusContent() }
+            K.A_LISTS -> { show(Sec.FAV); focusContent() }
+            K.A_APPS -> { show(Sec.APPS); focusContent() }
+            K.A_GUIDE -> startActivity(Intent(this, GuideActivity::class.java))
+            K.A_MULTI -> startActivity(Intent(this, MultiViewActivity::class.java))
+            K.A_INPUTS -> LauncherUi.inputs(this) { ch -> play(ch, listOf(ch)) }
+            K.A_SEARCH -> startActivity(Intent(this, SearchActivity::class.java))
+            K.A_SETTINGS -> startActivity(Intent(this, SettingsActivity::class.java))
+        }
     }
 
     private fun zapToNumber() {
@@ -1005,7 +1030,6 @@ open class TvHomeActivity : FragmentActivity() {
         // Écran d'accueil du téléviseur : pas de liste technique des sources (place pour la vitrine et les rangées).
         status.text = if (launcher) "" else Repo.sources.joinToString("  •  ") { "${typeIcon(it.type)} ${it.name}" }
         status.visibility = if (status.text.isNullOrEmpty()) View.GONE else View.VISIBLE
-        Repo.recents.firstOrNull()?.let { box.addView(resumeCard(it)) }
         fun row(title: String, items: List<Channel>, ctx: List<Channel> = items) {
             if (items.isEmpty()) return
             box.addView(TextView(this).apply {
@@ -1030,10 +1054,10 @@ open class TvHomeActivity : FragmentActivity() {
             textSize = 18f; setTextColor(HINT); setPadding(dp(4), dp(20), dp(4), 0)
         })
         val scroll = ScrollView(this).apply { addView(box); isFillViewport = true }
-        if (!launcher) return scroll
-        // Vitrine fixe en haut : ce qui est sélectionné, en grand (titre, programme, image), comme Google TV.
+        // Vitrine fixe en haut (comme les grands téléviseurs) : la dernière chaîne en direct, sans le son,
+        // puis ce qui est sélectionné dans les rangées. OK sur la vitrine : reprendre en plein écran.
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        wrap.addView(buildHero(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(118)).apply { bottomMargin = dp(4) })
+        wrap.addView(buildHero(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(178)).apply { bottomMargin = dp(6) })
         wrap.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         heroDefault()
         return wrap
@@ -1044,65 +1068,103 @@ open class TvHomeActivity : FragmentActivity() {
     private var heroTitle: TextView? = null
     private var heroSub: TextView? = null
     private var heroMeta: TextView? = null
+    private var heroBar: ProgressBar? = null
+    private var heroKicker: TextView? = null
+    /** Chaîne montrée par la vitrine au repos (OK sur la vitrine la reprend). */
+    private var heroCh: Channel? = null
 
-    private fun buildHero(): View = FrameLayout(this).apply {
-        background = ContextCompat.getDrawable(this@TvHomeActivity, R.drawable.bg_tile)
-        ThemeManager.round(this, ThemeManager.cardRadius(this@TvHomeActivity))
-        val img = ImageView(this@TvHomeActivity).apply { scaleType = ImageView.ScaleType.FIT_CENTER; alpha = 0.9f }
-        addView(img, FrameLayout.LayoutParams(dp(210), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).apply { marginEnd = dp(16); topMargin = dp(10); bottomMargin = dp(10) })
-        // Dégradé : le texte reste lisible quelle que soit l'image.
-        addView(View(this@TvHomeActivity).apply {
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(darker(ThemeManager.background), 0x00000000)
-            )
-        }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val texts = LinearLayout(this@TvHomeActivity).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(22), dp(8), dp(240), dp(8))
-        }
+    private fun buildHero(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        isFocusable = true
+        isClickable = true
+        background = ContextCompat.getDrawable(this@TvHomeActivity, R.drawable.bg_card)
+        setPadding(dp(22), dp(10), dp(10), dp(10))
+        val texts = LinearLayout(this@TvHomeActivity).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+        val k = text(13f, ThemeManager.accent, true).apply { maxLines = 1 }
         val t = TextView(this@TvHomeActivity).apply {
-            textSize = 25f; setTextColor(Color.WHITE); setTypeface(typeface, Typeface.BOLD); maxLines = 1
+            textSize = 26f; setTextColor(Color.WHITE); setTypeface(typeface, Typeface.BOLD); maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        val s = TextView(this@TvHomeActivity).apply { textSize = 17f; setTextColor(Color.WHITE); maxLines = 2; setPadding(0, dp(4), 0, 0) }
+        val sub = TextView(this@TvHomeActivity).apply {
+            textSize = 17f; setTextColor(Color.WHITE); maxLines = 2; setPadding(0, dp(4), 0, 0)
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        val bar = ProgressBar(this@TvHomeActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100; progressTintList = android.content.res.ColorStateList.valueOf(ThemeManager.accent); visibility = View.GONE
+        }
         val m = TextView(this@TvHomeActivity).apply { textSize = 14f; setTextColor(HINT); maxLines = 1; setPadding(0, dp(6), 0, 0) }
-        texts.addView(t); texts.addView(s); texts.addView(m)
-        addView(texts, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        heroImg = img; heroTitle = t; heroSub = s; heroMeta = m
+        texts.addView(k); texts.addView(t); texts.addView(sub)
+        texts.addView(bar, LinearLayout.LayoutParams(dp(260), dp(5)).apply { topMargin = dp(8) })
+        texts.addView(m)
+        addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(14) })
+        // Image (logo, affiche) et, par-dessus, l'aperçu vidéo de la chaîne.
+        val frame = FrameLayout(this@TvHomeActivity).apply { setBackgroundColor(0xFF05080D.toInt()) }
+        ThemeManager.round(frame, ThemeManager.cardRadius(this@TvHomeActivity))
+        val img = ImageView(this@TvHomeActivity).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+        frame.addView(img, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+            setMargins(dp(18), dp(14), dp(18), dp(14))
+        })
+        if (Prefs.heroPreview) {
+            previewView = PlayerView(this@TvHomeActivity).apply {
+                useController = false; setShutterBackgroundColor(Color.TRANSPARENT); visibility = View.INVISIBLE
+                isFocusable = false
+            }
+            frame.addView(previewView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        } else previewView = null
+        addView(frame, LinearLayout.LayoutParams(dp(282), dp(158)))
+        heroImg = img; heroTitle = t; heroSub = sub; heroMeta = m; heroBar = bar; heroKicker = k
+        setOnClickListener { heroCh?.let { if (!resumeLast()) play(it, listOf(it)) } ?: show(Sec.LIVE) }
+        setOnLongClickListener { heroCh?.let { itemMenu(it, Repo.recents.toList(), null) }; heroCh != null }
+        setOnFocusChangeListener { _, f -> if (f) heroDefault() }
     }
 
-    private fun heroSet(title: String, sub: String, meta: String, image: Any?) {
+    private fun heroSet(title: String, sub: String, meta: String, image: Any?, kicker: String = "", video: Channel? = null, pct: Int = -1) {
         val img = heroImg ?: return
         heroTitle?.text = title
         heroSub?.text = sub
         heroMeta?.text = meta
+        heroKicker?.text = kicker
+        heroKicker?.visibility = if (kicker.isEmpty()) View.GONE else View.VISIBLE
+        heroBar?.apply { visibility = if (pct >= 0) View.VISIBLE else View.GONE; if (pct >= 0) progress = pct }
         Glide.with(this).clear(img)
         when (image) {
-            is String -> if (image.isNotBlank()) Glide.with(this).load(image).into(img) else img.setImageResource(R.drawable.ic_tv)
+            is String -> if (image.isNotBlank()) Glide.with(this).load(image).error(R.drawable.ic_tv).into(img) else img.setImageResource(R.drawable.ic_tv)
             is android.graphics.drawable.Drawable -> img.setImageDrawable(image)
             is Int -> img.setImageResource(image)
             else -> img.setImageDrawable(null)
         }
+        // Aperçu en direct dans la vitrine : seulement pour une chaîne (pas une application ni un film).
+        if (video != null && !video.isVod) schedulePreview(video)
+        else if (sec == Sec.HOME) { handler.removeCallbacks(previewRun); pendingPreview = null; stopPlayerOnly() }
     }
 
     /** Vitrine au repos : la dernière chaîne, sinon un mot d'accueil. */
     private fun heroDefault() {
         val ch = Repo.recents.firstOrNull()
+        heroCh = ch
         val day = SimpleDateFormat("EEEE d MMMM", Locale.FRANCE).format(Date()).replaceFirstChar { it.uppercase() }
-        if (ch != null) heroChannel(ch, "Dernière chaîne regardée • OK sur « Reprendre » ou CH+ pour la retrouver")
-        else heroSet("Omni TV", day, "Chaînes, films, séries et applications au même endroit", R.drawable.ic_tv)
+        if (ch != null) heroChannel(ch, if (ch.isVod) "OK : reprendre là où vous vous êtes arrêté" else "OK : regarder en plein écran  •  CH+ : reprendre", "▶ REPRENDRE")
+        else heroSet("Omni TV", day, "Chaînes, films, séries et applications au même endroit", R.drawable.ic_tv,
+            if (Repo.sources.isEmpty()) "BIENVENUE" else "OUVREZ DIRECT POUR COMMENCER")
     }
 
-    private fun heroChannel(ch: Channel, meta: String? = null) {
+    private fun heroChannel(ch: Channel, meta: String? = null, kicker: String? = null) {
         val now = if (ch.isVod) null else Repo.nowNext(ch).first
+        val next = if (ch.isVod) null else Repo.nowNext(ch).second
         val sub = when {
             ch.isVod -> Library.progress(ch.key)?.let { "Vu à $it %" } ?: if (Library.isWatched(ch.key)) "✓ Déjà vu" else ch.group
-            now != null -> "${Ui.hm(now.start)}  ${now.title}"
+            now != null -> "${Ui.hm(now.start)} – ${Ui.hm(now.end)}   ${now.title}"
             else -> ch.group
         }
-        heroSet(ch.name, sub, meta ?: listOfNotNull(Repo.sources.firstOrNull { it.id == ch.sourceId }?.name, ch.group.ifBlank { null }).joinToString(" • "), ch.logo)
+        val pct = when {
+            now != null -> (((System.currentTimeMillis() - now.start) * 100) / (now.end - now.start).coerceAtLeast(1)).toInt()
+            ch.isVod -> Library.progress(ch.key) ?: -1
+            else -> -1
+        }
+        val src = listOfNotNull(Repo.sources.firstOrNull { it.id == ch.sourceId }?.name, ch.group.ifBlank { null }).joinToString(" • ")
+        heroSet(ch.name, sub, meta ?: (next?.let { "Ensuite : ${Ui.hm(it.start)}  ${it.title}" } ?: src), ch.logo,
+            kicker ?: if (ch.isVod) "FILM" else "EN DIRECT", ch, pct)
     }
 
     /** Assistant Google ou recherche vocale du téléviseur. */
@@ -1208,24 +1270,35 @@ open class TvHomeActivity : FragmentActivity() {
             Cat("🕘 Récentes", special = "recent")
         ) + groupCats
 
+        // Mur du direct : catégories | grand aperçu + programme, puis les chaînes en vignettes et la soirée de la chaîne.
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val catList = listView()
         catList.adapter = ArrayAdapter(this, R.layout.item_text, cats.map { it.label })
-        row.addView(column("Catégories", catList), LinearLayout.LayoutParams(dp(215), ViewGroup.LayoutParams.MATCH_PARENT))
+        row.addView(column("Catégories", catList), LinearLayout.LayoutParams(dp(205), ViewGroup.LayoutParams.MATCH_PARENT))
 
-        val middle = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val search = searchField("Rechercher une chaîne…")
-        middle.addView(search)
-        val chList = listView()
-        val adapter = ChannelRowAdapter(this, emptyList())
-        chList.adapter = adapter
-        middle.addView(chList, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        row.addView(middle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-            marginStart = dp(12); marginEnd = dp(12)
-        })
-        val info = infoPanel()
-        row.addView(info.root, LinearLayout.LayoutParams(dp(285), ViewGroup.LayoutParams.MATCH_PARENT))
-        liveList = chList
+        val info = infoWall(search)
+        right.addView(info.root, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(176)))
+        val grid = GridView(this).apply {
+            numColumns = 3
+            stretchMode = GridView.STRETCH_COLUMN_WIDTH
+            horizontalSpacing = dp(8)
+            verticalSpacing = dp(8)
+            selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+            setDrawSelectorOnTop(false)
+            choiceMode = GridView.CHOICE_MODE_SINGLE
+            isVerticalScrollBarEnabled = true
+            clipToPadding = false
+            setPadding(dp(2), dp(6), dp(2), dp(6))
+        }
+        val adapter = LiveTileAdapter(this, emptyList())
+        grid.adapter = adapter
+        right.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(4) })
+        val epg = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        right.addView(epg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54)).apply { topMargin = dp(4) })
+        row.addView(right, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(12) })
+        liveList = grid
 
         var cat = cats[0]
         fun refreshList() {
@@ -1235,9 +1308,10 @@ open class TvHomeActivity : FragmentActivity() {
             liveShown = l
             adapter.items = l
             adapter.notifyDataSetChanged()
-            status.text = "${cat.label.substringBefore("  (")} • ${fmt(l.size)} chaîne(s)" +
-                if (q.isNotEmpty()) " • recherche « ${search.text} »" else "  •  Chiffres : aller à un numéro • Menu ou OK maintenu : options"
-            if (l.isEmpty()) info.clear(if (all.isEmpty()) emptyText("live") else "Aucune chaîne.")
+            status.text = "${cat.label.substringBefore("  (")} • ${fmt(l.size)} chaîne(s) en direct" +
+                if (q.isNotEmpty()) " • recherche « ${search.text} »" else "  •  Tapez un numéro pour zapper • ☰ ou OK maintenu : options"
+            if (l.isEmpty()) { info.clear(if (all.isEmpty()) emptyText("live") else "Aucune chaîne."); epgStrip(epg, null) }
+            else { info.show(l[0]); epgStrip(epg, l[0]) }
         }
         val catRun = Runnable { refreshList() }
         catList.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -1249,23 +1323,88 @@ open class TvHomeActivity : FragmentActivity() {
             }
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
-        catList.setOnItemClickListener { _, _, pos, _ -> cat = cats[pos]; refreshList(); chList.requestFocus() }
+        catList.setOnItemClickListener { _, _, pos, _ -> cat = cats[pos]; refreshList(); grid.requestFocus() }
         catList.setOnItemLongClickListener { _, _, pos, _ -> cats[pos].let { c -> if (c.sid != null) groupMenu(c.sid, c.group!!, "live") }; true }
-        chList.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+        grid.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                liveShown.getOrNull(pos)?.let { info.show(it); schedulePreview(it) }
+                liveShown.getOrNull(pos)?.let { info.show(it); schedulePreview(it); epgStrip(epg, it) }
             }
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
-        chList.setOnItemClickListener { _, _, pos, _ -> liveShown.getOrNull(pos)?.let { play(it, liveShown) } }
-        chList.setOnItemLongClickListener { _, _, pos, _ -> liveShown.getOrNull(pos)?.let { itemMenu(it, liveShown, null) }; true }
+        grid.setOnItemClickListener { _, _, pos, _ -> liveShown.getOrNull(pos)?.let { play(it, liveShown) } }
+        grid.setOnItemLongClickListener { _, _, pos, _ -> liveShown.getOrNull(pos)?.let { itemMenu(it, liveShown, null) }; true }
         search.addTextChangedListener(watcher { handler.removeCallbacks(catRun); handler.postDelayed(catRun, 300) })
-        leftTo(chList, { catList })
+        // Flèche gauche dans la première colonne : retour aux catégories (ailleurs : vignette de gauche).
+        leftTo(grid, { catList }, { grid.selectedItemPosition < 0 || grid.selectedItemPosition % grid.numColumns == 0 })
         leftTo(catList, { toRail() })
         refreshList()
-        liveShown.firstOrNull()?.let { info.show(it) }
         if (all.isEmpty()) info.clear(emptyText("live"))
         return row
+    }
+
+    /** Haut du mur du direct : grand aperçu à gauche, programme et recherche à droite. */
+    private fun infoWall(search: EditText): Info {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = ContextCompat.getDrawable(this@TvHomeActivity, R.drawable.bg_tile)
+            setPadding(dp(8), dp(8), dp(14), dp(8))
+        }
+        ThemeManager.round(root, ThemeManager.cardRadius(this))
+        val info = Info(root)
+        ThemeManager.round(info.frame, ThemeManager.cardRadius(this))
+        info.frame.addView(info.logo, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+            setMargins(dp(50), dp(34), dp(50), dp(34))
+        })
+        if (Prefs.livePreview) {
+            previewView = PlayerView(this).apply {
+                useController = false; setShutterBackgroundColor(Color.TRANSPARENT); visibility = View.INVISIBLE; isFocusable = false
+            }
+            info.frame.addView(previewView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        } else previewView = null
+        root.addView(info.frame, LinearLayout.LayoutParams(dp(285), ViewGroup.LayoutParams.MATCH_PARENT).apply { marginEnd = dp(16) })
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(header("Aperçu"))
+        info.name.textSize = 22f
+        info.name.maxLines = 1
+        texts.addView(info.name)
+        texts.addView(info.now)
+        texts.addView(info.bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply { topMargin = dp(4); bottomMargin = dp(4) })
+        info.desc.maxLines = 2
+        texts.addView(info.desc, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        texts.addView(info.next)
+        texts.addView(search, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        return info
+    }
+
+    /** Bas du mur : la soirée de la chaîne sélectionnée, programme en cours en couleur. */
+    private fun epgStrip(box: LinearLayout, ch: Channel?) {
+        box.removeAllViews()
+        val progs = ch?.let { try { Repo.programmes(it).take(4) } catch (e: Exception) { emptyList() } } ?: emptyList()
+        if (ch == null || progs.isEmpty()) {
+            box.addView(text(14f, HINT, false).apply {
+                text = if (ch == null) "" else "${ch.name} : pas de guide TV pour cette chaîne  •  OK : regarder  •  OK maintenu : ★ favori, options"
+                setPadding(dp(6), 0, 0, 0)
+            })
+            return
+        }
+        val now = System.currentTimeMillis()
+        for ((i, pr) in progs.withIndex()) {
+            val on = pr.start <= now && pr.end > now
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(4), dp(12), dp(4))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = ThemeManager.btnRadius(this@TvHomeActivity).coerceAtMost(dp(14).toFloat())
+                    setColor(if (on) ThemeManager.accent else 0x24FFFFFF)
+                }
+            }
+            val ink = if (on) 0xFF1B1203.toInt() else Color.WHITE
+            cell.addView(text(12f, if (on) ink else HINT, true).apply { text = Ui.hm(pr.start) + if (on) " · en cours" else ""; maxLines = 1 })
+            cell.addView(text(14f, ink, on).apply { text = pr.title; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            box.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, if (on) 1.4f else 1f).apply { if (i > 0) marginStart = dp(6) })
+        }
     }
 
     /** Panneau de droite : aperçu vidéo, programme en cours et suivant. */
@@ -1337,7 +1476,7 @@ open class TvHomeActivity : FragmentActivity() {
 
     // ---------- Aperçu vidéo ----------
     private fun schedulePreview(ch: Channel) {
-        if (!Prefs.livePreview || previewView == null) return
+        if (previewView == null || !(if (sec == Sec.HOME) Prefs.heroPreview else Prefs.livePreview)) return
         pendingPreview = ch
         handler.removeCallbacks(previewRun)
         handler.postDelayed(previewRun, 900)
@@ -1345,13 +1484,13 @@ open class TvHomeActivity : FragmentActivity() {
 
     private fun startPreview() {
         val ch = pendingPreview ?: return
-        if (ch.key == previewKey || sec != Sec.LIVE) return
+        if (ch.key == previewKey || (sec != Sec.LIVE && sec != Sec.HOME)) return
         if (ch.isVod || ch.url.startsWith("tuner:") || Prefs.isLocked(ch)) { stopPlayerOnly(); return }
         previewKey = ch.key
         lifecycleScope.launch {
             try {
                 val url = StreamResolver.resolve(ch)
-                if (previewKey != ch.key || sec != Sec.LIVE || isFinishing) return@launch
+                if (previewKey != ch.key || (sec != Sec.LIVE && sec != Sec.HOME) || isFinishing) return@launch
                 val p = preview ?: PlayerFactory.create(this@TvHomeActivity, preview = true).also { pl ->
                     preview = pl
                     pl.addListener(object : androidx.media3.common.Player.Listener {
@@ -1363,6 +1502,8 @@ open class TvHomeActivity : FragmentActivity() {
                     })
                 }
                 previewView?.player = p
+                // Vitrine de l'accueil : image seule (le son reste à la chaîne en plein écran).
+                p.volume = if (sec == Sec.HOME) 0f else 1f
                 PlayerFactory.play(this@TvHomeActivity, p, url, StreamResolver.userAgent(ch), ch.referer,
                     forceHls = StreamResolver.looksHls(url), headers = StreamResolver.headers(ch))
             } catch (e: Throwable) {
@@ -2112,6 +2253,8 @@ open class TvHomeActivity : FragmentActivity() {
      * Les listes qui ont déjà leur propre remontée (chaînes → catégories → menu) ne sont pas concernées.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0)
+            android.util.Log.i("OmniKey", "accueil ${KeyEvent.keyCodeToString(event.keyCode)} (${event.keyCode}) scan=${event.scanCode}")
         if (super.dispatchKeyEvent(event)) return true
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event.action == KeyEvent.ACTION_DOWN) return leftToRail()
         return false

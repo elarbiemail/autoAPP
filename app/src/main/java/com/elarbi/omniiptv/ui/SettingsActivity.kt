@@ -331,6 +331,9 @@ class SettingsActivity : FragmentActivity() {
             }
         }
         if (on || key) link("↩ Revenir à l'écran d'accueil d'origine", "La touche Accueil ouvrira de nouveau le lanceur du téléviseur") { LauncherUi.leaveHome(this) }
+        link("🎮 Touches de la télécommande", "Touches de couleur, INFO, ●, Guide… : leur action pendant une chaîne et à l'accueil") { RemoteKeysUi.open(this) }
+        if (on) toggle("Touche Accueil pendant une chaîne : barre par-dessus l'image", Prefs.homeDock,
+            "Raccourcis et chaînes récentes sans couper la chaîne ; un 2e appui ouvre l'accueil complet") { Prefs.homeDock = it }
         toggle("Applications et téléviseur sur l'Accueil d'Omni", Launcher.showOnHome(this), "Rangées « Applications » et « Téléviseur »") {
             Launcher.setShowOnHome(it)
         }
@@ -418,7 +421,9 @@ class SettingsActivity : FragmentActivity() {
         toggle("Reconnexion automatique en cas de coupure", Prefs.autoReconnect) { Prefs.autoReconnect = it }
         choice("Format d'image par défaut", listOf("0" to "Adapter", "1" to "Zoom (remplir l'écran)", "2" to "Étirer"),
             Prefs.aspect.toString()) { Prefs.aspect = it.toInt() }
+        link("🎮 Touches de la télécommande", "Touches de couleur, INFO, ●, Guide… pendant une chaîne") { RemoteKeysUi.open(this) }
         toggle("Aperçu vidéo dans Direct", Prefs.livePreview, "la chaîne sélectionnée joue dans le panneau de droite") { Prefs.livePreview = it }
+        toggle("Aperçu vidéo dans la vitrine de l'accueil", Prefs.heroPreview, "la dernière chaîne (ou celle sélectionnée) joue sans le son en haut de l'accueil") { Prefs.heroPreview = it }
         toggle("Heure dans le bandeau du lecteur", Prefs.showClock) { Prefs.showClock = it }
         note("Les changements s'appliquent à la prochaine chaîne ouverte.")
     }

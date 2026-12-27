@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vignette du mur du direct : carte discrète, bordure de la couleur d'accent quand elle est choisie. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_selected="true">
+        <shape><solid android:color="#3DFFFFFF" /><stroke android:width="3dp" android:color="?attr/omniAccent" /><corners android:radius="?attr/omniRadius" /></shape>
+    </item>
+    <item android:state_focused="true">
+        <shape><solid android:color="#3DFFFFFF" /><stroke android:width="3dp" android:color="?attr/omniAccent" /><corners android:radius="?attr/omniRadius" /></shape>
+    </item>
+    <item>
+        <shape><solid android:color="#1AFFFFFF" /><corners android:radius="?attr/omniRadius" /></shape>
+    </item>
+</selector>
