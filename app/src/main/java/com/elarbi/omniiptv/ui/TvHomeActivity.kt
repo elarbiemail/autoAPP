@@ -140,6 +140,16 @@ open class TvHomeActivity : FragmentActivity() {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(ThemeManager.background)
         }
+        // Fond d'écran généré par IA (Réglages › Thème) : une image au hasard, voilée pour garder le texte lisible.
+        if (Prefs.homeWallpaper) com.elarbi.omniiptv.data.Wallpapers.random(this)?.let { f ->
+            com.elarbi.omniiptv.data.Wallpapers.load(f)?.let { bmp ->
+                val veil = (ThemeManager.background and 0x00FFFFFF) or 0xB8000000.toInt()
+                root.background = android.graphics.drawable.LayerDrawable(arrayOf(
+                    android.graphics.drawable.BitmapDrawable(resources, bmp).apply { gravity = Gravity.FILL },
+                    android.graphics.drawable.ColorDrawable(veil)
+                ))
+            }
+        }
         rail = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(darker(ThemeManager.brand))
@@ -1181,7 +1191,8 @@ open class TvHomeActivity : FragmentActivity() {
             else -> -1
         }
         val src = listOfNotNull(Repo.sources.firstOrNull { it.id == ch.sourceId }?.name, ch.group.ifBlank { null }).joinToString(" • ")
-        heroSet(ch.name, sub, meta ?: (next?.let { "Ensuite : ${Ui.hm(it.start)}  ${it.title}" } ?: src), ch.logo,
+        heroSet(ch.name, sub, meta ?: (next?.let { "Ensuite : ${Ui.hm(it.start)}  ${it.title}" } ?: src),
+            if (ch.logo.isBlank() && !ch.isVod) LetterLogo.drawable(this, ch.name) else ch.logo,
             kicker ?: if (ch.isVod) "FILM" else "EN DIRECT", ch, pct)
     }
 
@@ -1460,8 +1471,7 @@ open class TvHomeActivity : FragmentActivity() {
             if (preview == null || previewKey != ch.key) {
                 previewView?.visibility = View.INVISIBLE
                 logo.visibility = View.VISIBLE
-                if (ch.logo.isNotBlank()) Glide.with(this@TvHomeActivity).load(ch.logo).error(R.drawable.ic_tv).into(logo)
-                else logo.setImageResource(R.drawable.ic_tv)
+                LetterLogo.into(this@TvHomeActivity, logo, ch)
             }
         }
 
@@ -2017,6 +2027,14 @@ open class TvHomeActivity : FragmentActivity() {
             opts += "🎞 Ouvrir dans Séries" to { Prefs.setTabSource("series", s.id); show(Sec.SERIES); focusContent() }
         }
         opts += "↻ Actualiser chaînes et guide TV" to { refreshSources(listOf(s)) }
+        opts += "🖼 Chercher les logos manquants (par le nom)" to {
+            status.text = "Recherche des logos de « ${s.name} »…"
+            lifecycleScope.launch {
+                val n = try { com.elarbi.omniiptv.data.LogoFinder.fill(s.id) } catch (e: Exception) { -1 }
+                if (n > 0) { Repo.bump(); invalidate(s.id) }
+                Ui.toast(this@TvHomeActivity, when { n < 0 -> "Base de logos injoignable : vérifiez la connexion."; n == 0 -> "Aucun nouveau logo trouvé."; else -> "$n logos ajoutés." })
+            }
+        }
         opts += "✎ Modifier (serveur, identifiants, MAC, nom)" to {
             if (s.type == SourceType.YOUTUBE) startActivity(Intent(this, YoutubeActivity::class.java)) else SourcePicker.edit(this, s.id)
         }

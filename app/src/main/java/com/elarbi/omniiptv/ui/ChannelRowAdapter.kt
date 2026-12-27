@@ -50,8 +50,7 @@ class ChannelRowAdapter(private val ctx: Context, var items: List<Channel>) : Ba
         }
         val logo = v.findViewById<ImageView>(R.id.row_logo)
         logo.alpha = if (seen) 0.5f else 1f
-        if (ch.logo.isNotBlank()) Glide.with(ctx).load(ch.logo).placeholder(R.drawable.ic_tv).error(R.drawable.ic_tv).into(logo)
-        else { Glide.with(ctx).clear(logo); logo.setImageResource(R.drawable.ic_tv) }
+        LetterLogo.into(ctx, logo, ch)
         return v
     }
 }

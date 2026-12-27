@@ -43,8 +43,7 @@ class LiveTileAdapter(private val ctx: Context, var items: List<Channel>) : Base
             h.now.text = ch.group
             h.bar.visibility = View.INVISIBLE
         }
-        if (ch.logo.isNotBlank()) Glide.with(ctx).load(ch.logo).placeholder(R.drawable.ic_tv).error(R.drawable.ic_tv).into(h.logo)
-        else { Glide.with(ctx).clear(h.logo); h.logo.setImageResource(R.drawable.ic_tv) }
+        LetterLogo.into(ctx, h.logo, ch)
         return v
     }
 

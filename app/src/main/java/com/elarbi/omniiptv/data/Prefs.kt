@@ -23,6 +23,14 @@ object Prefs {
     var glass: String
         get() = p.getString("glass", "85") ?: "85"
         set(v) = p.edit().putString("glass", v).apply()
+    /** Habillage des menus posés sur l'image : round, wave, arc, glass, custom. */
+    var skin: String
+        get() = p.getString("skin", "round") ?: "round"
+        set(v) = p.edit().putString("skin", v).apply()
+    /** Fond de l'accueil d'Omni : une image générée (au hasard à chaque ouverture). */
+    var homeWallpaper: Boolean
+        get() = p.getBoolean("homeWallpaper", false)
+        set(v) = p.edit().putBoolean("homeWallpaper", v).apply()
     var heroPreview: Boolean
         get() = p.getBoolean("heroPreview", true)
         set(v) = p.edit().putBoolean("heroPreview", v).apply()

@@ -178,6 +178,18 @@
         <activity android:name=".ui.GuideActivity" android:exported="true" />
         <activity android:name=".ui.MultiViewActivity" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation" />
         <activity android:name=".ui.SettingsActivity" />
+        <activity android:name=".ui.ScreensaverActivity" android:theme="@style/Theme.Omni" android:excludeFromRecents="true" />
+        <!-- Écran de veille Omni (images IA, heure, programmes des favoris). -->
+        <service
+            android:name=".home.OmniDream"
+            android:exported="true"
+            android:label="Omni IPTV"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
         <activity
             android:name=".ui.YouTubeEmbedActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"

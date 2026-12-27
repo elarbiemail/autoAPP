@@ -429,6 +429,8 @@ class SettingsActivity : FragmentActivity() {
     }
 
     private fun display() {
+        row("🌙 Écran de veille", (if (com.elarbi.omniiptv.data.Screensaver.isActive(this)) "Omni (actif)" else "celui du téléviseur") +
+            " — images IA, heure, programmes des favoris") { LookUi.screensaver(this) { render() } }
         val uiLabels = listOf("auto" to "Automatique", "tv" to "Téléviseur", "phone" to "Téléphone / tablette")
         choice("Interface", uiLabels, Prefs.uiMode) {
             Prefs.uiMode = it
@@ -608,6 +610,11 @@ class SettingsActivity : FragmentActivity() {
                     restartForTheme()
                 }.setNegativeButton("Annuler", null).show()
         }
+        row("🖼 Fonds d'écran générés par IA", "${com.elarbi.omniiptv.data.Wallpapers.list(this).size} image(s)" +
+            (if (Prefs.homeWallpaper) " — fond de l'accueil activé" else "") + " — écran de veille et fond de l'accueil") { LookUi.wallpapers(this) { render() } }
+        row("🧩 Habillage des menus", Skins.label() + " — forme de la barre, du bandeau et de la bande des chaînes sur l'image") { LookUi.skins(this) { render() } }
+        row("🌙 Écran de veille", (if (com.elarbi.omniiptv.data.Screensaver.isActive(this)) "Omni (actif)" else "celui du téléviseur") +
+            " — images, heure, programmes des favoris") { LookUi.screensaver(this) { render() } }
         val g = ThemeManager.glassLevels
         row("Transparence des menus", (g.firstOrNull { it.first == Prefs.glass }?.second ?: "Translucides") +
             " — bande des chaînes, bandeau, barre et fenêtres posés sur l'image") {

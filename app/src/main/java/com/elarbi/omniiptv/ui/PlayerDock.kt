@@ -70,7 +70,9 @@ class PlayerDock(private val a: Activity, root: FrameLayout) {
         // Bas : programme en cours + récentes, puis la rangée de raccourcis.
         val panel = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0xC8000000.toInt(), 0xF0000000.toInt()))
+            // Habillage choisi (vague, arc, verre, image PNG) ; sinon un fondu vers le noir.
+            background = Skins.panel(a, 0xD90E1520.toInt(), ThemeManager.accent)?.apply { alpha = ThemeManager.glassAlpha() }
+                ?: GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0xC8000000.toInt(), 0xF0000000.toInt()))
             setPadding(dp(28), dp(40), dp(28), dp(22))
         }
         // Chaînes récentes : une rangée à droite, au-dessus du programme (toute la largeur disponible).
@@ -135,7 +137,7 @@ class PlayerDock(private val a: Activity, root: FrameLayout) {
             bar.visibility = View.INVISIBLE
             next.text = if (ch.isVod) "" else "Pas de guide TV pour cette chaîne"
         }
-        if (ch.logo.isNotBlank()) Glide.with(a).load(ch.logo).error(R.drawable.ic_tv).into(logo) else logo.setImageResource(R.drawable.ic_tv)
+        LetterLogo.into(a, logo, ch)
     }
 
     fun hide() {
@@ -188,7 +190,7 @@ class PlayerDock(private val a: Activity, root: FrameLayout) {
         ThemeManager.glass(this)
         setPadding(dp(8), 0, dp(14), 0)
         val l = ImageView(a).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-        if (ch.logo.isNotBlank()) Glide.with(a).load(ch.logo).error(R.drawable.ic_tv).into(l) else l.setImageResource(R.drawable.ic_tv)
+        LetterLogo.into(a, l, ch)
         addView(l, LinearLayout.LayoutParams(dp(40), dp(28)).apply { marginEnd = dp(8) })
         addView(TextView(a).apply {
             text = ch.name

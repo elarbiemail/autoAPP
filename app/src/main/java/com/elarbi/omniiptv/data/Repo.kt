@@ -244,7 +244,10 @@ object Repo {
     suspend fun refresh(s: Source, withEpg: Boolean = true): Int = withContext(Dispatchers.IO) {
         Loading.start(s.name)
         try {
-            refreshInner(s, withEpg)
+            val n = refreshInner(s, withEpg)
+            // Logos manquants (TNT, listes sans logos) : recherche par le nom, en arrière-plan, une fois par semaine.
+            scope.launch { try { if (LogoFinder.autoFill(s.id) > 0) bump() } catch (_: Throwable) {} }
+            n
         } catch (e: OutOfMemoryError) {
             synchronized(this@Repo) { channelCache.remove(s.id) }
             System.gc()

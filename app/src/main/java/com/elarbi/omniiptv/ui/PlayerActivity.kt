@@ -191,6 +191,7 @@ class PlayerActivity : FragmentActivity() {
         tvView = findViewById(R.id.tv_view)
         dock = PlayerDock(this, playerView.parent as android.widget.FrameLayout)
         // Menus posés sur l'image : translucides selon Réglages › Thème › Transparence des menus.
+        Skins.panel(this, 0xE6141B26.toInt(), ThemeManager.accent)?.let { info.background = it }
         ThemeManager.glass(side)
         ThemeManager.glass(info)
         dock.onRecent = { c -> playChannel(c) }
@@ -751,8 +752,8 @@ class PlayerActivity : FragmentActivity() {
                 progress.visibility = View.VISIBLE
             } else progress.visibility = View.GONE
         }
-        if (ch.logo.isNotBlank()) glide().load(ch.logo).error(R.drawable.ic_tv).into(logo)
-        else logo.setImageResource(R.drawable.ic_tv)
+        if (ch.logo.isNotBlank()) glide().load(ch.logo).error(LetterLogo.drawable(this, ch.name)).into(logo)
+        else logo.setImageDrawable(LetterLogo.drawable(this, ch.name))
         if (status != null) tStatus.text = status
         updateTech()
         updatePanel(ch)
@@ -1386,7 +1387,7 @@ class PlayerActivity : FragmentActivity() {
         findViewById<TextView>(R.id.mp_fav).text = if (Repo.isFavorite(ch.key)) "★ Favori" else "☆ Favori"
         findViewById<TextView>(R.id.mp_tech).text = tTech.text
         val logoView = findViewById<ImageView>(R.id.mp_logo)
-        if (ch.logo.isNotBlank()) glide().load(ch.logo).error(R.drawable.ic_tv).into(logoView) else logoView.setImageResource(R.drawable.ic_tv)
+        if (ch.logo.isNotBlank()) glide().load(ch.logo).error(LetterLogo.drawable(this, ch.name)).into(logoView) else logoView.setImageDrawable(LetterLogo.drawable(this, ch.name))
         mpList.setItemChecked(index, true)
         if (index < mpList.firstVisiblePosition || index > mpList.lastVisiblePosition) mpList.setSelection(index)
     }
