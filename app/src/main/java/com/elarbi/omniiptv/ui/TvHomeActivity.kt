@@ -650,6 +650,7 @@ open class TvHomeActivity : FragmentActivity() {
         titleView.text = s.label
         chipsBox.removeAllViews()
         status.text = ""
+        status.visibility = View.VISIBLE
         content.removeAllViews()
         liveList = null
         // Les listes nécessaires sont préparées en arrière-plan ; l'écran reste fluide pendant ce temps.
@@ -1001,7 +1002,9 @@ open class TvHomeActivity : FragmentActivity() {
             box.addView(welcome())
             return ScrollView(this).apply { addView(box) }
         }
-        status.text = Repo.sources.joinToString("  •  ") { "${typeIcon(it.type)} ${it.name}" }
+        // Écran d'accueil du téléviseur : pas de liste technique des sources (place pour la vitrine et les rangées).
+        status.text = if (launcher) "" else Repo.sources.joinToString("  •  ") { "${typeIcon(it.type)} ${it.name}" }
+        status.visibility = if (status.text.isNullOrEmpty()) View.GONE else View.VISIBLE
         Repo.recents.firstOrNull()?.let { box.addView(resumeCard(it)) }
         fun row(title: String, items: List<Channel>, ctx: List<Channel> = items) {
             if (items.isEmpty()) return
@@ -1030,7 +1033,7 @@ open class TvHomeActivity : FragmentActivity() {
         if (!launcher) return scroll
         // Vitrine fixe en haut : ce qui est sélectionné, en grand (titre, programme, image), comme Google TV.
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        wrap.addView(buildHero(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(150)).apply { bottomMargin = dp(4) })
+        wrap.addView(buildHero(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(118)).apply { bottomMargin = dp(4) })
         wrap.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         heroDefault()
         return wrap
@@ -1046,7 +1049,7 @@ open class TvHomeActivity : FragmentActivity() {
         background = ContextCompat.getDrawable(this@TvHomeActivity, R.drawable.bg_tile)
         ThemeManager.round(this, ThemeManager.cardRadius(this@TvHomeActivity))
         val img = ImageView(this@TvHomeActivity).apply { scaleType = ImageView.ScaleType.FIT_CENTER; alpha = 0.9f }
-        addView(img, FrameLayout.LayoutParams(dp(300), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).apply { marginEnd = dp(24) })
+        addView(img, FrameLayout.LayoutParams(dp(210), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).apply { marginEnd = dp(16); topMargin = dp(10); bottomMargin = dp(10) })
         // Dégradé : le texte reste lisible quelle que soit l'image.
         addView(View(this@TvHomeActivity).apply {
             background = android.graphics.drawable.GradientDrawable(
@@ -1057,10 +1060,10 @@ open class TvHomeActivity : FragmentActivity() {
         val texts = LinearLayout(this@TvHomeActivity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(24), dp(12), dp(340), dp(12))
+            setPadding(dp(22), dp(8), dp(240), dp(8))
         }
         val t = TextView(this@TvHomeActivity).apply {
-            textSize = 28f; setTextColor(Color.WHITE); setTypeface(typeface, Typeface.BOLD); maxLines = 1
+            textSize = 25f; setTextColor(Color.WHITE); setTypeface(typeface, Typeface.BOLD); maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
         val s = TextView(this@TvHomeActivity).apply { textSize = 17f; setTextColor(Color.WHITE); maxLines = 2; setPadding(0, dp(4), 0, 0) }
