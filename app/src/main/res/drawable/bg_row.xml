@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ligne de chaîne en carte arrondie : discrète au repos, bordure de couleur quand elle est choisie. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape><solid android:color="#40FFFFFF" /><stroke android:width="2dp" android:color="?attr/omniAccent" /><corners android:radius="?attr/omniRadiusItem" /></shape>
+    </item>
+    <item android:state_selected="true">
+        <shape><solid android:color="#40FFFFFF" /><stroke android:width="2dp" android:color="?attr/omniAccent" /><corners android:radius="?attr/omniRadiusItem" /></shape>
+    </item>
+    <item android:state_activated="true">
+        <shape><solid android:color="#26FFFFFF" /><stroke android:width="1dp" android:color="#80FFFFFF" /><corners android:radius="?attr/omniRadiusItem" /></shape>
+    </item>
+    <item>
+        <shape><solid android:color="#14FFFFFF" /><corners android:radius="?attr/omniRadiusItem" /></shape>
+    </item>
+</selector>

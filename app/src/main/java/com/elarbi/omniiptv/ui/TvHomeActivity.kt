@@ -39,6 +39,7 @@ import com.elarbi.omniiptv.R
 import com.elarbi.omniiptv.data.Edits
 import com.elarbi.omniiptv.data.EpgNorm
 import com.elarbi.omniiptv.data.FavLists
+import com.elarbi.omniiptv.data.Feeds
 import com.elarbi.omniiptv.data.Launcher
 import com.elarbi.omniiptv.data.Library
 import com.elarbi.omniiptv.data.Prefs
@@ -634,6 +635,12 @@ open class TvHomeActivity : FragmentActivity() {
         BackupUi.afterRestore(this) { invalidate() }
         // Mise à jour des rangées de l'accueil du téléviseur : au plus toutes les 30 minutes au lancement.
         if (System.currentTimeMillis() - Prefs.lastHomeSync > 30 * 60_000L) HomeSyncWorker.runNow(this)
+        // Logos manquants (TNT, listes sans logos) : recherche par le nom, au plus une fois par semaine et par source.
+        Repo.scope.launch {
+            var n = 0
+            for (src in Repo.sources.toList()) n += try { com.elarbi.omniiptv.data.LogoFinder.autoFill(src.id) } catch (_: Throwable) { 0 }
+            if (n > 0) withContext(Dispatchers.Main) { Repo.bump(); invalidate(); Ui.toast(this@TvHomeActivity, "🖼 $n logos de chaînes ajoutés.") }
+        }
         if (intent?.data?.host == "home") return
         if (Prefs.refreshOnStart) Repo.activeSource()?.let { s ->
             Repo.scope.launch { try { Repo.refresh(s) } catch (_: Exception) {} }
@@ -1062,6 +1069,7 @@ open class TvHomeActivity : FragmentActivity() {
             }
         }
         chip("▦ Multi-écran", false) { startActivity(Intent(this, MultiViewActivity::class.java)) }
+        chip("📰 Fils d'actualités", false) { FeedsUi.manage(this) { reshow() } }
         chip("＋ Ajouter une source", false) { addSourceDialog() }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         if (Repo.sources.isEmpty()) {
@@ -1108,6 +1116,9 @@ open class TvHomeActivity : FragmentActivity() {
             box.addView(rv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(196)))
         }
         row("▶ Reprendre", Library.resume.values.toList())
+        // Fil « En ce moment » : ce que diffusent vos chaînes (favoris, récentes, chaînes sport), les matchs d'abord.
+        row("📡 En ce moment sur vos chaînes", nowOnAir())
+        feedsRow(box)
         for (l in FavLists.lists()) row("★ ${l.name}", FavLists.items(l.id))
         row("🕘 Regardées récemment", Repo.recents.toList())
 
@@ -1244,6 +1255,90 @@ open class TvHomeActivity : FragmentActivity() {
         // Aperçu en direct dans la vitrine : seulement pour une chaîne (pas une application ni un film).
         if (video != null && !video.isVod) schedulePreview(video)
         else if (sec == Sec.HOME) { handler.removeCallbacks(previewRun); pendingPreview = null; stopPlayerOnly() }
+    }
+
+    // ---------- Fils d'actualités ----------
+    private val sportRe = Regex("(?i)\\b(vs|v\\.|match|botola|ligue|liga|cup|coupe|derby|football|basket|tennis|سبورت|مباراة)\\b| - ")
+
+    /** Programmes en cours sur les chaînes connues (sans charger de grosses listes) : sport et matchs d'abord. */
+    private fun nowOnAir(): List<Channel> {
+        val pool = LinkedHashMap<String, Channel>()
+        (FavLists.lists().flatMap { FavLists.items(it.id) } + Repo.recents).filter { !it.isVod }.forEach { pool.putIfAbsent(it.key, it) }
+        for (l in viewCache.values) for (c in l) {
+            if (pool.size >= 400) break
+            if (!c.isVod && c.group.contains("sport", true)) pool.putIfAbsent(c.key, c)
+        }
+        val now = System.currentTimeMillis()
+        return pool.values.mapNotNull { c -> Repo.nowNext(c).first?.takeIf { it.end > now }?.let { c to it } }
+            .sortedByDescending { (c, p) -> (if (sportRe.containsMatchIn(p.title)) 2 else 0) + (if (c.group.contains("sport", true)) 1 else 0) }
+            .take(24).map { it.first }
+    }
+
+    private var feedAdapter: FeedAdapter? = null
+
+    /** Rangée des fils d'actualités (articles et vidéos), actualisée en arrière-plan toutes les 30 minutes. */
+    private fun feedsRow(box: LinearLayout) {
+        feedAdapter = null
+        if (Feeds.list().isEmpty()) {
+            tileRow(box, "📰 Fils d'actualités", listOf(LTile("＋ Ajouter des fils", "Sites d'information, chaînes YouTube, podcasts", res = R.drawable.ic_add) {
+                FeedsUi.manage(this) { reshow() }
+            }), "feeds")
+            return
+        }
+        val items = Feeds.cached()
+        val ad = FeedAdapter(items.take(40))
+        feedAdapter = ad
+        box.addView(TextView(this).apply {
+            text = "📰 Fils d'actualités"
+            textSize = 18f; setTextColor(Color.WHITE); setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(4), dp(10), 0, dp(6))
+        })
+        val rv = androidx.leanback.widget.HorizontalGridView(this)
+        rv.adapter = ad
+        rv.setItemSpacing(dp(12))
+        rv.clipToPadding = false
+        rv.setPadding(dp(4), dp(6), dp(4), dp(6))
+        box.addView(rv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(196)))
+        if (Feeds.stale()) lifecycleScope.launch {
+            val fresh = withContext(Dispatchers.IO) { try { Feeds.refresh() } catch (e: Exception) { emptyList() } }
+            if (fresh.isNotEmpty() && feedAdapter === ad) { ad.items = fresh.take(40); ad.notifyDataSetChanged() }
+        }
+    }
+
+    private fun age(t: Long): String {
+        if (t <= 0) return ""
+        val m = (System.currentTimeMillis() - t) / 60000
+        return when { m < 60 -> "il y a ${m.coerceAtLeast(1)} min"; m < 1440 -> "il y a ${m / 60} h"; else -> "il y a ${m / 1440} j" }
+    }
+
+    private inner class FeedAdapter(var items: List<Feeds.Item>) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+            val v = LayoutInflater.from(parent.context).inflate(R.layout.item_tile, parent, false)
+            v.layoutParams.width = dp(240)
+            v.background = ContextCompat.getDrawable(this@TvHomeActivity, R.drawable.bg_card)
+            v.isFocusable = true
+            v.findViewById<ImageView>(R.id.tile_img).scaleType = ImageView.ScaleType.CENTER_CROP
+            ThemeManager.round(v.findViewById(R.id.tile_img), ThemeManager.cardRadius(this@TvHomeActivity))
+            return object : RecyclerView.ViewHolder(v) {}
+        }
+        override fun getItemCount() = items.size
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            val it = items[position]
+            val v = holder.itemView
+            v.findViewById<TextView>(R.id.tile_name).text = it.title
+            v.findViewById<TextView>(R.id.tile_sub).text = listOf(Feeds.feedTitle(it.feed), age(it.date)).filter { s -> s.isNotBlank() }.joinToString("  ·  ")
+            v.findViewById<TextView>(R.id.tile_badge).text = if (it.youtubeId.isNotBlank() || it.video.isNotBlank()) "▶ VIDÉO" else "ARTICLE"
+            v.findViewById<ProgressBar>(R.id.tile_progress).visibility = View.INVISIBLE
+            val img = v.findViewById<ImageView>(R.id.tile_img)
+            if (it.image.isNotBlank()) Glide.with(this@TvHomeActivity).load(it.image).error(R.drawable.ic_info).into(img)
+            else { Glide.with(this@TvHomeActivity).clear(img); img.setImageResource(R.drawable.ic_info) }
+            v.setOnClickListener { _ -> FeedsUi.open(this@TvHomeActivity, it) }
+            v.setOnFocusChangeListener { x, f ->
+                x.animate().scaleX(if (f) 1.06f else 1f).scaleY(if (f) 1.06f else 1f).setDuration(120).start()
+                if (f) { heroPinned = true; heroSet(it.title, it.summary.take(160), listOf(Feeds.feedTitle(it.feed), age(it.date)).filter { s -> s.isNotBlank() }.joinToString("  ·  "),
+                    if (it.image.isNotBlank()) it.image else R.drawable.ic_info, "📰 ACTUALITÉ") }
+            }
+        }
     }
 
     // ---------- Vitrine en carrousel (comme Oscar TV) : la dernière chaîne, puis vos favoris ----------

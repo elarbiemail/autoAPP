@@ -27,7 +27,8 @@ object LetterLogo {
 
     /** Initiales : « 2M » → 2M, « Al Aoula » → AA, « Medi1 TV » → M1. */
     fun initials(name: String): String {
-        val clean = name.replace(noise, " ").replace(Regex("[^\\p{L}\\p{N} ]"), " ").trim()
+        // Numéro de chaîne en tête (« 800  Aflam HD ») : ce n'est pas le nom.
+        val clean = name.replace(Regex("^\\s*\\d{1,5}[\\s.:-]+"), "").replace(noise, " ").replace(Regex("[^\\p{L}\\p{N} ]"), " ").trim()
         val words = clean.split(Regex("\\s+")).filter { it.isNotBlank() }
         if (words.isEmpty()) return name.take(2).uppercase()
         val one = words[0]

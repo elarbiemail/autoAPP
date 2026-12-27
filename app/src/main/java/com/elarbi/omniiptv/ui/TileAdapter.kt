@@ -62,8 +62,10 @@ class TileAdapter(private val ctx: Context, var items: List<Channel>) : BaseAdap
         }
         val img = v.findViewById<ImageView>(R.id.tile_img)
         img.alpha = if (seen) 0.5f else 1f
-        if (ch.logo.isNotBlank()) Glide.with(ctx).load(ch.logo).placeholder(R.drawable.ic_tv).error(R.drawable.ic_tv).into(img)
-        else { Glide.with(ctx).clear(img); img.setImageResource(R.drawable.ic_tv) }
+        if (ch.isVod) {
+            if (ch.logo.isNotBlank()) Glide.with(ctx).load(ch.logo).placeholder(R.drawable.ic_tv).error(R.drawable.ic_tv).into(img)
+            else { Glide.with(ctx).clear(img); img.setImageResource(R.drawable.ic_tv) }
+        } else LetterLogo.into(ctx, img, ch)
     }
     }
 }

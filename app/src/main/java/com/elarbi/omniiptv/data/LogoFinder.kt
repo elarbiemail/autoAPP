@@ -107,10 +107,17 @@ object LogoFinder {
     fun find(name: String, epgId: String = ""): String? {
         val m = try { load() } catch (e: Exception) { return null }
         if (epgId.isNotBlank()) m["id:" + epgId.lowercase()]?.let { return it }
-        val k = EpgNorm.norm(name)
-        m[k]?.let { return it }
-        // Variantes fréquentes : « … TV », « … HD » déjà retirés par la normalisation ; essai sans chiffres de version.
-        return m[k.trimEnd { it.isDigit() }]?.takeIf { k.length > 3 }
+        // Chaînes du téléviseur : « 800  Aflam HD » → numéro retiré ; « Aflam » ↔ « Aflam TV ».
+        val bare = name.replace(Regex("^\\s*\\d{1,5}[\\s.:-]+"), "")
+        for (n in listOf(name, bare).distinct()) {
+            val k = EpgNorm.norm(n)
+            if (k.length < 2) continue
+            for (v in listOf(k, k.removeSuffix("tv"), k + "tv", k.trimEnd { it.isDigit() })) {
+                if (v.length < 2) continue
+                m[v]?.let { return it }
+            }
+        }
+        return null
     }
 
     /** Complète les logos manquants d'une source ; renvoie le nombre de logos ajoutés. */
