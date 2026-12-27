@@ -26,6 +26,23 @@
         <item name="android:windowBackground">@drawable/bg_dialog_65</item>
         <item name="android:backgroundDimAmount">0.15</item>
     </style>
+    <!-- Habillages (Réglages › Thème) appliqués aux fenêtres de dialogue. -->
+    <style name="OmniDialog.SkinWave">
+        <item name="android:windowBackground">@drawable/bg_dialog_wave</item>
+        <item name="android:backgroundDimAmount">0.3</item>
+    </style>
+    <style name="OmniDialog.SkinArc">
+        <item name="android:windowBackground">@drawable/bg_dialog_arc</item>
+        <item name="android:backgroundDimAmount">0.3</item>
+    </style>
+    <style name="OmniDialog.SkinGlass">
+        <item name="android:windowBackground">@drawable/bg_dialog_glass</item>
+        <item name="android:backgroundDimAmount">0.3</item>
+    </style>
+    <style name="Skin" />
+    <style name="Skin.Wave"><item name="android:alertDialogTheme">@style/OmniDialog.SkinWave</item></style>
+    <style name="Skin.Arc"><item name="android:alertDialogTheme">@style/OmniDialog.SkinArc</item></style>
+    <style name="Skin.Glass"><item name="android:alertDialogTheme">@style/OmniDialog.SkinGlass</item></style>
     <style name="Glass" />
     <style name="Glass.Opaque">
         <item name="android:alertDialogTheme">@style/OmniDialog</item>

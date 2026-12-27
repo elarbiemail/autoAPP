@@ -216,6 +216,8 @@ open class TvHomeActivity : FragmentActivity() {
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             tabClock = TextView(this).apply { textSize = 20f; setTextColor(Color.WHITE); setPadding(dp(14), 0, 0, 0) }
             bar.addView(tabClock)
+            // Trait d'habillage (vague, arc, verre) sous les onglets.
+            Skins.line(this, ThemeManager.accent)?.let { bar.background = it; bar.setPadding(0, 0, 0, dp(10)) }
             main.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
         }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }

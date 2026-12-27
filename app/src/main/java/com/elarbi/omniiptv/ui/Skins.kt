@@ -42,6 +42,37 @@ object Skins {
         else -> null
     }
 
+    /** Trait de couleur seul, à la forme de l'habillage (sous les onglets de l'accueil) ; null pour « Arrondi ». */
+    fun line(ctx: Context, color: Int): Drawable? = when (Prefs.skin) {
+        "wave", "arc", "glass" -> LineSkin(Prefs.skin, color, Ui.dp(ctx, 1).toFloat())
+        else -> null
+    }
+
+    private class LineSkin(val kind: String, val lineColor: Int, val px: Float) : Drawable() {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f * px; color = lineColor }
+        private val path = Path()
+        override fun draw(c: Canvas) {
+            val b = bounds
+            val y = b.bottom - 4f * px
+            path.reset()
+            when (kind) {
+                "wave" -> {
+                    path.moveTo(b.left.toFloat(), y)
+                    val w = b.width() / 2f
+                    path.quadTo(b.left + w / 2, y - 4f * px, b.left + w, y)
+                    path.quadTo(b.left + w * 1.5f, y + 4f * px, b.right.toFloat(), y)
+                }
+                "arc" -> { path.moveTo(b.left.toFloat(), y); path.quadTo(b.exactCenterX(), y - 8f * px, b.right.toFloat(), y) }
+                else -> { path.moveTo(b.left.toFloat(), y); path.lineTo(b.right.toFloat(), y); p.alpha = 90 }
+            }
+            c.drawPath(path, p)
+        }
+        override fun setAlpha(alpha: Int) { p.alpha = alpha; invalidateSelf() }
+        override fun setColorFilter(colorFilter: ColorFilter?) { p.colorFilter = colorFilter }
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity() = PixelFormat.TRANSLUCENT
+    }
+
     /** Forme dessinée : bord supérieur en vague ou en arc, ou verre à reflet. */
     private class ShapeSkin(val kind: String, val fillColor: Int, val edgeColor: Int, val px: Float) : Drawable() {
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fillColor }
@@ -56,9 +87,10 @@ object Skins {
             path.reset()
             when (kind) {
                 "wave" -> {
-                    val amp = 16f * px
+                    // Vague douce : faible amplitude, deux ondulations seulement.
+                    val amp = 5f * px
                     path.moveTo(left, top + amp)
-                    val n = 3
+                    val n = 2
                     for (i in 0 until n) {
                         val x0 = left + w * i / n
                         val x1 = left + w * (i + 0.5f) / n
@@ -69,7 +101,7 @@ object Skins {
                     path.lineTo(left + w, top + h); path.lineTo(left, top + h); path.close()
                 }
                 "arc" -> {
-                    val rise = 34f * px
+                    val rise = 12f * px
                     path.moveTo(left, top + rise)
                     path.quadTo(left + w / 2, top - rise * 0.9f, left + w, top + rise)
                     path.lineTo(left + w, top + h); path.lineTo(left, top + h); path.close()

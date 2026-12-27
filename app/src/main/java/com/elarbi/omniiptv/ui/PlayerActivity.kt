@@ -192,6 +192,8 @@ class PlayerActivity : FragmentActivity() {
         dock = PlayerDock(this, playerView.parent as android.widget.FrameLayout)
         // Menus posés sur l'image : translucides selon Réglages › Thème › Transparence des menus.
         Skins.panel(this, 0xE6141B26.toInt(), ThemeManager.accent)?.let { info.background = it }
+        // La bande des chaînes (menu de gauche) suit aussi l'habillage.
+        Skins.panel(this, 0xE60B1320.toInt(), ThemeManager.accent)?.let { side.background = it }
         ThemeManager.glass(side)
         ThemeManager.glass(info)
         dock.onRecent = { c -> playChannel(c) }

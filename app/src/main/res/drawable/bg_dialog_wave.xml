@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fenêtre de dialogue habillée (wave) : fond translucide et trait de couleur en haut. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="16dp" android:insetTop="16dp" android:insetRight="16dp" android:insetBottom="16dp">
+    <layer-list>
+        <item>
+            <shape><solid android:color="#E61E2530" /><corners android:radius="?attr/omniRadius" /></shape>
+        </item>
+        <item android:top="6dp" android:left="18dp" android:right="18dp" android:height="10dp" android:gravity="top|fill_horizontal"
+            android:drawable="@drawable/line_wave" />
+    </layer-list>
+</inset>

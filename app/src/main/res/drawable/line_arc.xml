@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Trait en arc léger (habillage « Arc ») en haut des fenêtres. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="400dp" android:height="10dp" android:viewportWidth="400" android:viewportHeight="10">
+    <path android:pathData="M0,8 Q200,0 400,8" android:strokeColor="?attr/omniAccent" android:strokeWidth="2" android:fillColor="#00000000" />
+</vector>

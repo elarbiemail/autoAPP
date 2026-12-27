@@ -92,6 +92,11 @@ object ThemeManager {
         a.theme.applyStyle(accentDef().style, true)
         a.theme.applyStyle(shape().style, true)
         a.theme.applyStyle(when (Prefs.glass) { "100" -> R.style.Glass_Opaque; "65" -> R.style.Glass_G65; else -> R.style.Glass_G85 }, true)
+        when (Prefs.skin) {
+            "wave" -> a.theme.applyStyle(R.style.Skin_Wave, true)
+            "arc" -> a.theme.applyStyle(R.style.Skin_Arc, true)
+            "glass" -> a.theme.applyStyle(R.style.Skin_Glass, true)
+        }
         a.window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(background))
     }
 }
