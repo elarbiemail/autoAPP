@@ -423,12 +423,16 @@ class PlayerActivity : FragmentActivity() {
                 Ui.toast(this@PlayerActivity, "💬 ${textTracks().size} sous-titre(s) disponible(s) : Options > Sous-titres (ou touche bleue / CC)")
             }
             if (audioNotified) return
-            val langs = audioTracks().mapNotNull { langName(it.second.language) }.distinct()
-            if (langs.size >= 2) {
+            val all = audioTracks()
+            val langs = all.mapNotNull { langName(it.second.language) }.distinct()
+            // Plusieurs pistes (même sans langue indiquée par le flux) : on le signale, avec le moyen d'en changer.
+            if (all.size >= 2) {
                 audioNotified = true
                 android.widget.Toast.makeText(this@PlayerActivity,
-                    "🔊 ${langs.size} langues : ${langs.joinToString(", ")} — touche Audio, ou Options > Langue audio",
+                    "🔊 " + (if (langs.size >= 2) "${langs.size} langues : ${langs.joinToString(", ")}" else "${all.size} pistes audio") +
+                        " — touche jaune, ☰ › Langue, ou Options › Langue audio",
                     android.widget.Toast.LENGTH_LONG).show()
+                list.getOrNull(index)?.let { c -> if (info.visibility == View.VISIBLE) showInfo(c, null) }
             }
         }
 
@@ -730,7 +734,9 @@ class PlayerActivity : FragmentActivity() {
         tTitle.text = "${index + 1}. ${ch.name}"
         val marks = (if (Repo.isFavorite(ch.key)) "★ " else "") + (if (Library.isWatch(ch.key)) "◉ À regarder  " else "")
         val clock = if (Prefs.showClock) "${Ui.hm(System.currentTimeMillis())}  •  " else ""
-        tSub.text = clock + marks + ch.group
+        val auds = try { audioTracks() } catch (_: Exception) { emptyList() }
+        val audio = if (auds.size > 1) "   •   🔊 " + (auds.firstOrNull { it.third }?.let { audioLabel(it.second) } ?: "Audio") + " (${auds.size} pistes, touche jaune)" else ""
+        tSub.text = clock + marks + ch.group + audio
         if (ch.isVod) {
             tNow.text = Library.progress(ch.key)?.let { "Déjà vu : $it %" } ?: if (Library.isWatched(ch.key)) "✓ Déjà vu en entier" else ""
             tNext.text = list.getOrNull(index + 1)?.takeIf { it.isVod }?.let { "Suivant : ${it.name}" } ?: ""
@@ -1759,7 +1765,10 @@ class PlayerActivity : FragmentActivity() {
         items += PlayerDock.Item("📅", "Guide TV", 0xFF3E8BFF.toInt()) { startActivity(Intent(this, GuideActivity::class.java)) }
         if (previousIndex in list.indices) items += PlayerDock.Item("↩", "Précédente", 0xFFE5484D.toInt()) { goTo(previousIndex) }
         items += PlayerDock.Item("★", "Mes listes", 0xFF7C5CFF.toInt()) { openSide(); showSideLists() }
-        items += PlayerDock.Item("🔊", "Audio, sous-t.", 0xFF2F9E77.toInt()) { options() }
+        val auds = audioTracks()
+        if (auds.size > 1) items += PlayerDock.Item("🔊", auds.firstOrNull { it.third }?.let { langName(it.second.language) } ?: "Langue (${auds.size})", 0xFF2F9E77.toInt()) { audioMenu() }
+        if (textTracks().isNotEmpty() || ch?.isVod == true) items += PlayerDock.Item("💬", "Sous-titres", 0xFF1F7A8C.toInt()) { subtitleMenu() }
+        items += PlayerDock.Item("🎛", "Options", 0xFF5B6B85.toInt()) { options() }
         items += PlayerDock.Item("▦", "Multi-écran", 0xFF1F7A8C.toInt()) { startActivity(Intent(this, MultiViewActivity::class.java)) }
         items += PlayerDock.Item("📱", "Applications", 0xFF3A4458.toInt()) { openHomeSection("APPS") }
         items += PlayerDock.Item("⇄", "Entrées", 0xFF3A4458.toInt()) { LauncherUi.inputs(this) { c -> playChannel(c) } }

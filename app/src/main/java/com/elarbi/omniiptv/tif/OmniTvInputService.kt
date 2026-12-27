@@ -27,7 +27,7 @@ class OmniTvInputService : TvInputService() {
 
     @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
     private class OmniSession(private val ctx: Context) : Session(ctx) {
-        private val player = PlayerFactory.create(ctx)
+        private val player = PlayerFactory.create(ctx, focus = false)
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         private var job: Job? = null
 

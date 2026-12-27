@@ -1022,14 +1022,32 @@ open class TvHomeActivity : FragmentActivity() {
         chip("▦ Multi-écran", false) { startActivity(Intent(this, MultiViewActivity::class.java)) }
         chip("＋ Ajouter une source", false) { addSourceDialog() }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        if (launcher) launcherRows(box)
         if (Repo.sources.isEmpty()) {
+            if (launcher) launcherRows(box)
             box.addView(welcome())
             return ScrollView(this).apply { addView(box) }
         }
         // Écran d'accueil du téléviseur : pas de liste technique des sources (place pour la vitrine et les rangées).
         status.text = if (launcher) "" else Repo.sources.joinToString("  •  ") { "${typeIcon(it.type)} ${it.name}" }
         status.visibility = if (status.text.isNullOrEmpty()) View.GONE else View.VISIBLE
+        val srcTiles = Repo.sources.map { src ->
+            val cached = viewCache[src.id]
+            val sub = cached?.let { l -> "${fmt(l.count { !it.isVod })} chaînes" + if (hasVod(src)) " · films · séries" else "" }
+                ?: (src.typeLabel + "  ·  OK : chaînes en direct")
+            LTile("${typeIcon(src.type)} ${src.name}", sub, res = if (src.type == SourceType.TUNER) R.drawable.ic_input else R.drawable.ic_tv,
+                onLong = {
+                    val o = ArrayList<Pair<String, () -> Unit>>()
+                    o += "📺 Chaînes en direct" to { openLive(src) }
+                    if (hasVod(src)) {
+                        o += "🎬 Films" to { Prefs.setTabSource("movies", src.id); show(Sec.MOVIES); focusContent() }
+                        o += "🎞 Séries" to { Prefs.setTabSource("series", src.id); show(Sec.SERIES); focusContent() }
+                    }
+                    o += "⚙ Gérer la source…" to { sourceMenu(src) }
+                    menu(src.name, o)
+                }) { openLive(src) }
+        }
+        tileRow(box, "📡 Mes sources  ·  OK : direct  ·  OK maintenu : films et séries", srcTiles, "sources")
+        if (launcher) launcherRows(box)
         fun row(title: String, items: List<Channel>, ctx: List<Channel> = items) {
             if (items.isEmpty()) return
             box.addView(TextView(this).apply {
@@ -1261,6 +1279,13 @@ open class TvHomeActivity : FragmentActivity() {
     // ======================================================================
     private fun buildLive(): View {
         sourceChips("live")
+        // Boutons dédiés : films et séries de la même source.
+        val cur = selectedSource("live")
+        val curSrc = Repo.sources.firstOrNull { it.id == cur }
+        if (curSrc == null || hasVod(curSrc)) {
+            chip("🎬 Films", false) { Prefs.setTabSource("movies", cur ?: ""); show(Sec.MOVIES); focusContent() }
+            chip("🎞 Séries", false) { Prefs.setTabSource("series", cur ?: ""); show(Sec.SERIES); focusContent() }
+        }
         val all = tabItems("live")
         val multi = tabSourceIds("live").size > 1
         val (groupCats, index) = categories(all, multi)
@@ -1502,8 +1527,10 @@ open class TvHomeActivity : FragmentActivity() {
                     })
                 }
                 previewView?.player = p
-                // Vitrine de l'accueil : image seule (le son reste à la chaîne en plein écran).
+                // Vitrine de l'accueil : image seule, sans piste son (même les sons envoyés tels quels à l'ampli restent muets).
                 p.volume = if (sec == Sec.HOME) 0f else 1f
+                p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, sec == Sec.HOME).build()
                 PlayerFactory.play(this@TvHomeActivity, p, url, StreamResolver.userAgent(ch), ch.referer,
                     forceHls = StreamResolver.looksHls(url), headers = StreamResolver.headers(ch))
             } catch (e: Throwable) {
@@ -1932,7 +1959,7 @@ open class TvHomeActivity : FragmentActivity() {
         chip("Dépôts", false) { startActivity(Intent(this, ReposActivity::class.java)) }
         chip("Listes gratuites", false) { startActivity(Intent(this, FreeSearchActivity::class.java)) }
         val sources = Repo.sources
-        status.text = "${sources.size} source(s)  •  OK sur une source : ouvrir, actualiser, modifier, supprimer…"
+        status.text = "${sources.size} source(s)  •  OK : chaînes en direct  •  ☰ ou OK maintenu : films, séries, actualiser, modifier…"
         lifecycleScope.launch {
             val st = withContext(Dispatchers.IO) { Repo.storage() }
             if (sec == Sec.SOURCES) status.text = "${sources.size} source(s)  •  Stockage : ${st.free / 1048576} Mo libres  •  " +
@@ -1969,11 +1996,18 @@ open class TvHomeActivity : FragmentActivity() {
                 return v
             }
         }
-        list.setOnItemClickListener { _, _, pos, _ -> sourceMenu(sources[pos]) }
+        list.setOnItemClickListener { _, _, pos, _ -> openLive(sources[pos]) }
         list.setOnItemLongClickListener { _, _, pos, _ -> sourceMenu(sources[pos]); true }
         leftTo(list, { toRail() })
         return list
     }
+
+    /** Choisir une source = ses chaînes en direct, tout de suite. */
+    private fun openLive(s: Source) {
+        Prefs.setTabSource("live", s.id); Repo.activeSourceId = s.id; show(Sec.LIVE); focusContent()
+    }
+
+    private fun hasVod(s: Source) = s.type == SourceType.XTREAM || s.type == SourceType.STALKER || s.type == SourceType.M3U
 
     private fun sourceMenu(s: Source) {
         val opts = ArrayList<Pair<String, () -> Unit>>()

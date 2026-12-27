@@ -93,7 +93,7 @@ class MultiViewActivity : FragmentActivity() {
     private fun play(i: Int, ch: Channel) {
         if (Prefs.isLocked(ch)) { Ui.askPin(this) { play(i, ch) }; return }
         channels[i] = ch
-        val p = players[i] ?: PlayerFactory.create(this).also { players[i] = it; views[i].player = it }
+        val p = players[i] ?: PlayerFactory.create(this, focus = i == 0).also { players[i] = it; views[i].player = it }
         p.volume = if (i == sel) 1f else 0f
         labels[i].text = ch.name
         lifecycleScope.launch {

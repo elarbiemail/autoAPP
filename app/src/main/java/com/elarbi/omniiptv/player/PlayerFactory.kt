@@ -68,7 +68,8 @@ object PlayerFactory {
     }
 
     /** [preview] : lecteur léger pour l'aperçu de Direct (petit tampon, démarrage immédiat). */
-    fun create(ctx: Context, preview: Boolean = false): ExoPlayer {
+    /** [focus] : prend le son (les autres lecteurs, applications et le tuner du téléviseur se taisent). */
+    fun create(ctx: Context, preview: Boolean = false, focus: Boolean = !preview): ExoPlayer {
         val prefs = com.elarbi.omniiptv.data.Prefs
         // Décodage : matériel d'abord, avec secours sur un autre décodeur ; FFmpeg pour les sons que le téléviseur
         // ne sait pas lire (AC3, E-AC3, DTS, MP2… fréquents en IPTV).
@@ -91,7 +92,17 @@ object PlayerFactory {
             .setPreferredAudioLanguage(prefs.audioLang.ifBlank { java.util.Locale.getDefault().language })
         if (prefs.maxHeight > 0) params.setMaxVideoSize(prefs.maxHeight * 16 / 9 + 16, prefs.maxHeight)
         selector.setParameters(params)
-        return ExoPlayer.Builder(ctx, renderers).setLoadControl(load).setTrackSelector(selector).build()
+        return ExoPlayer.Builder(ctx, renderers).setLoadControl(load).setTrackSelector(selector)
+            // Lecture principale : demande le son au système, qui coupe l'application ou la chaîne précédente
+            // (son d'une autre chaîne qui restait), et le rend quand une autre application le demande.
+            .setAudioAttributes(
+                androidx.media3.common.AudioAttributes.Builder()
+                    .setUsage(androidx.media3.common.C.USAGE_MEDIA)
+                    .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build(), focus
+            )
+            .setHandleAudioBecomingNoisy(focus)
+            .build()
     }
 
     fun play(
