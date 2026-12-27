@@ -31,6 +31,26 @@ class SearchActivity : FragmentActivity() {
     }
 }
 
+/** Recherche transmise à une application de streaming. */
+class AppSearch(val label: String, val intent: Intent)
+
+class AppSearchPresenter : androidx.leanback.widget.Presenter() {
+    override fun onCreateViewHolder(parent: android.view.ViewGroup): ViewHolder {
+        val ctx = parent.context
+        val t = android.widget.TextView(ctx).apply {
+            textSize = 16f
+            setTextColor(android.graphics.Color.WHITE)
+            isFocusable = true
+            isFocusableInTouchMode = true
+            setPadding(Ui.dp(ctx, 18), Ui.dp(ctx, 14), Ui.dp(ctx, 18), Ui.dp(ctx, 14))
+            background = androidx.core.content.ContextCompat.getDrawable(ctx, R.drawable.bg_card)
+        }
+        return ViewHolder(t)
+    }
+    override fun onBindViewHolder(vh: ViewHolder, item: Any?) { (vh.view as android.widget.TextView).text = (item as? AppSearch)?.label.orEmpty() }
+    override fun onUnbindViewHolder(vh: ViewHolder) {}
+}
+
 class ChannelSearchFragment : SearchSupportFragment(), SearchSupportFragment.SearchResultProvider {
     private val rows = ArrayObjectAdapter(ListRowPresenter())
     private var job: Job? = null
@@ -39,7 +59,9 @@ class ChannelSearchFragment : SearchSupportFragment(), SearchSupportFragment.Sea
         super.onCreate(savedInstanceState)
         setSearchResultProvider(this)
         setOnItemViewClickedListener(OnItemViewClickedListener { _, item, _, row ->
-            if (item is Channel && item.isSeries) {
+            if (item is AppSearch) {
+                try { startActivity(item.intent) } catch (e: Exception) { Ui.toast(requireContext(), "Impossible d'ouvrir ${item.label}.") }
+            } else if (item is Channel && item.isSeries) {
                 startActivity(Intent(requireContext(), SeriesActivity::class.java).putExtra("key", item.key))
             } else if (item is Channel) {
                 val a = (row as? ListRow)?.adapter
@@ -67,6 +89,16 @@ class ChannelSearchFragment : SearchSupportFragment(), SearchSupportFragment.Sea
                 }.filter { it.second.isNotEmpty() }
             }
             rows.clear()
+            // La même recherche dans les applications de streaming qui l'acceptent (YouTube, Netflix…).
+            val apps = withContext(Dispatchers.Default) {
+                try { com.elarbi.omniiptv.data.StreamingApps.searchTargets(requireContext(), com.elarbi.omniiptv.data.Launcher.apps(requireContext()), q.trim()) }
+                catch (e: Exception) { emptyList() }
+            }
+            if (apps.isNotEmpty()) {
+                val aa = ArrayObjectAdapter(AppSearchPresenter())
+                aa.addAll(0, apps.map { (a, i) -> AppSearch("🔍 « ${q.trim()} » dans ${a.label}", i) })
+                rows.add(ListRow(HeaderItem(99L, "Chercher aussi dans vos applications"), aa))
+            }
             val presenter = CardPresenter { }
             bySource.forEachIndexed { i, (name, list) ->
                 val a = ArrayObjectAdapter(presenter)

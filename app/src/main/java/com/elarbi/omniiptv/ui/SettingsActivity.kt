@@ -429,6 +429,8 @@ class SettingsActivity : FragmentActivity() {
     }
 
     private fun display() {
+        toggle("Onglets en haut (comme les grands téléviseurs)", Prefs.navTabs,
+            "Pour vous, Direct, Films, Séries… en haut de l'écran ; sinon la barre latérale à gauche") { Prefs.navTabs = it; restartForTheme() }
         row("🌙 Écran de veille", (if (com.elarbi.omniiptv.data.Screensaver.isActive(this)) "Omni (actif)" else "celui du téléviseur") +
             " — images IA, heure, programmes des favoris") { LookUi.screensaver(this) { render() } }
         val uiLabels = listOf("auto" to "Automatique", "tv" to "Téléviseur", "phone" to "Téléphone / tablette")

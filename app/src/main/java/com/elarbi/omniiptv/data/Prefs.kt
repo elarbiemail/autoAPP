@@ -31,6 +31,10 @@ object Prefs {
     var homeWallpaper: Boolean
         get() = p.getBoolean("homeWallpaper", false)
         set(v) = p.edit().putBoolean("homeWallpaper", v).apply()
+    /** Navigation par onglets en haut (comme les grands téléviseurs) plutôt que la barre latérale. */
+    var navTabs: Boolean
+        get() = p.getBoolean("navTabs", true)
+        set(v) = p.edit().putBoolean("navTabs", v).apply()
     var heroPreview: Boolean
         get() = p.getBoolean("heroPreview", true)
         set(v) = p.edit().putBoolean("heroPreview", v).apply()
