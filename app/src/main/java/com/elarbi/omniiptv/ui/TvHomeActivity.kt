@@ -357,7 +357,12 @@ open class TvHomeActivity : FragmentActivity() {
             if (d != null) img.setImageDrawable(d) else img.setImageResource(t.res)
             v.setOnClickListener { t.onClick() }
             v.setOnLongClickListener { keepTile = row to position; t.onLong?.invoke(); t.onLong != null }
-            v.setOnFocusChangeListener { x, f -> x.animate().scaleX(if (f) 1.07f else 1f).scaleY(if (f) 1.07f else 1f).setDuration(120).start() }
+            v.setOnFocusChangeListener { x, f ->
+                x.animate().scaleX(if (f) 1.07f else 1f).scaleY(if (f) 1.07f else 1f).setDuration(120).start()
+                if (f) heroSet(t.label, t.sub.ifBlank { "Application" }, "OK : ouvrir  •  OK maintenu : favori, déplacer, masquer", d ?: t.res)
+            }
+            // Bannière d'application (Google TV) : l'image occupe toute la vignette, aux coins arrondis.
+            if (t.wide && d != null) ThemeManager.round(img, ThemeManager.cardRadius(this@TvHomeActivity))
         }
     }
 
@@ -417,7 +422,7 @@ open class TvHomeActivity : FragmentActivity() {
             LTile("Toutes les applications", "${apps.count { it.pkg !in hidden }} applications", res = R.drawable.ic_apps) {
                 show(Sec.APPS); focusContent()
             }
-        tileRow(box, if (favs.isNotEmpty()) "★ Applications favorites" else "📱 Applications", tiles, "apps")
+        tileRow(box, "Vos applications", tiles, "apps")
         tileRow(box, "📺 Téléviseur", tvTiles(), "tv")
     }
 
@@ -447,6 +452,12 @@ open class TvHomeActivity : FragmentActivity() {
         }
         out += LTile("Wi-Fi", "Réseau sans fil", res = R.drawable.ic_wifi) {
             if (!Launcher.openSystemSettings(this, android.provider.Settings.ACTION_WIFI_SETTINGS)) Ui.toast(this, "Réglage Wi-Fi introuvable.")
+        }
+        out += LTile("Assistant Google", "Recherche vocale", res = R.drawable.ic_apps) {
+            if (!assistant()) startActivity(Intent(this, SearchActivity::class.java))
+        }
+        out += LTile("Bluetooth", "Télécommandes et accessoires", res = R.drawable.ic_settings) {
+            if (!Launcher.openSystemSettings(this, android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)) Ui.toast(this, "Réglage Bluetooth introuvable.")
         }
         return out
     }
@@ -969,14 +980,23 @@ open class TvHomeActivity : FragmentActivity() {
     // Accueil : rangées
     // ======================================================================
     private fun buildHome(): View {
-        chip("↻ Actualiser", false) { refreshAll(onlyShown = true) }
-        if (com.elarbi.omniiptv.home.HomeScreen.supported) chip("📺 Accueil du téléviseur", false) {
-            HomeRowUi.menu(this) { startActivity(Intent(this, SettingsActivity::class.java).putExtra("cat", 4)) }
+        val launcher = isHome || Launcher.showOnHome(this)
+        if (launcher) {
+            // Omni est l'écran d'accueil : les raccourcis du téléviseur d'abord (comme Google TV).
+            chip("🎙 Assistant", false) { if (!assistant()) startActivity(Intent(this, SearchActivity::class.java)) }
+            chip("⚙ Paramètres", false) { if (!Launcher.openSystemSettings(this)) Ui.toast(this, "Paramètres introuvables.") }
+            chip("📺 Entrées", false) { LauncherUi.inputs(this) { ch -> play(ch, listOf(ch)) } }
+            chip("↻ Actualiser", false) { refreshAll(onlyShown = true) }
+        } else {
+            chip("↻ Actualiser", false) { refreshAll(onlyShown = true) }
+            if (com.elarbi.omniiptv.home.HomeScreen.supported) chip("📺 Accueil du téléviseur", false) {
+                HomeRowUi.menu(this) { startActivity(Intent(this, SettingsActivity::class.java).putExtra("cat", 4)) }
+            }
         }
         chip("▦ Multi-écran", false) { startActivity(Intent(this, MultiViewActivity::class.java)) }
         chip("＋ Ajouter une source", false) { addSourceDialog() }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        if (Launcher.showOnHome(this)) launcherRows(box)
+        if (launcher) launcherRows(box)
         if (Repo.sources.isEmpty()) {
             box.addView(welcome())
             return ScrollView(this).apply { addView(box) }
@@ -1006,8 +1026,87 @@ open class TvHomeActivity : FragmentActivity() {
                 "récentes apparaîtront ici."
             textSize = 18f; setTextColor(HINT); setPadding(dp(4), dp(20), dp(4), 0)
         })
-        return ScrollView(this).apply { addView(box); isFillViewport = true }
+        val scroll = ScrollView(this).apply { addView(box); isFillViewport = true }
+        if (!launcher) return scroll
+        // Vitrine fixe en haut : ce qui est sélectionné, en grand (titre, programme, image), comme Google TV.
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        wrap.addView(buildHero(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(150)).apply { bottomMargin = dp(4) })
+        wrap.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        heroDefault()
+        return wrap
     }
+
+    // ---------------- Vitrine (écran d'accueil du téléviseur) ----------------
+    private var heroImg: ImageView? = null
+    private var heroTitle: TextView? = null
+    private var heroSub: TextView? = null
+    private var heroMeta: TextView? = null
+
+    private fun buildHero(): View = FrameLayout(this).apply {
+        background = ContextCompat.getDrawable(this@TvHomeActivity, R.drawable.bg_tile)
+        ThemeManager.round(this, ThemeManager.cardRadius(this@TvHomeActivity))
+        val img = ImageView(this@TvHomeActivity).apply { scaleType = ImageView.ScaleType.FIT_CENTER; alpha = 0.9f }
+        addView(img, FrameLayout.LayoutParams(dp(300), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).apply { marginEnd = dp(24) })
+        // Dégradé : le texte reste lisible quelle que soit l'image.
+        addView(View(this@TvHomeActivity).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(darker(ThemeManager.background), 0x00000000)
+            )
+        }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val texts = LinearLayout(this@TvHomeActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(24), dp(12), dp(340), dp(12))
+        }
+        val t = TextView(this@TvHomeActivity).apply {
+            textSize = 28f; setTextColor(Color.WHITE); setTypeface(typeface, Typeface.BOLD); maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        val s = TextView(this@TvHomeActivity).apply { textSize = 17f; setTextColor(Color.WHITE); maxLines = 2; setPadding(0, dp(4), 0, 0) }
+        val m = TextView(this@TvHomeActivity).apply { textSize = 14f; setTextColor(HINT); maxLines = 1; setPadding(0, dp(6), 0, 0) }
+        texts.addView(t); texts.addView(s); texts.addView(m)
+        addView(texts, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        heroImg = img; heroTitle = t; heroSub = s; heroMeta = m
+    }
+
+    private fun heroSet(title: String, sub: String, meta: String, image: Any?) {
+        val img = heroImg ?: return
+        heroTitle?.text = title
+        heroSub?.text = sub
+        heroMeta?.text = meta
+        Glide.with(this).clear(img)
+        when (image) {
+            is String -> if (image.isNotBlank()) Glide.with(this).load(image).into(img) else img.setImageResource(R.drawable.ic_tv)
+            is android.graphics.drawable.Drawable -> img.setImageDrawable(image)
+            is Int -> img.setImageResource(image)
+            else -> img.setImageDrawable(null)
+        }
+    }
+
+    /** Vitrine au repos : la dernière chaîne, sinon un mot d'accueil. */
+    private fun heroDefault() {
+        val ch = Repo.recents.firstOrNull()
+        val day = SimpleDateFormat("EEEE d MMMM", Locale.FRANCE).format(Date()).replaceFirstChar { it.uppercase() }
+        if (ch != null) heroChannel(ch, "Dernière chaîne regardée • OK sur « Reprendre » ou CH+ pour la retrouver")
+        else heroSet("Omni TV", day, "Chaînes, films, séries et applications au même endroit", R.drawable.ic_tv)
+    }
+
+    private fun heroChannel(ch: Channel, meta: String? = null) {
+        val now = if (ch.isVod) null else Repo.nowNext(ch).first
+        val sub = when {
+            ch.isVod -> Library.progress(ch.key)?.let { "Vu à $it %" } ?: if (Library.isWatched(ch.key)) "✓ Déjà vu" else ch.group
+            now != null -> "${Ui.hm(now.start)}  ${now.title}"
+            else -> ch.group
+        }
+        heroSet(ch.name, sub, meta ?: listOfNotNull(Repo.sources.firstOrNull { it.id == ch.sourceId }?.name, ch.group.ifBlank { null }).joinToString(" • "), ch.logo)
+    }
+
+    /** Assistant Google ou recherche vocale du téléviseur. */
+    private fun assistant(): Boolean = listOf(
+        Intent(Intent.ACTION_ASSIST), Intent("android.intent.action.VOICE_ASSIST"),
+        Intent(Intent.ACTION_VOICE_COMMAND), Intent(android.speech.RecognizerIntent.ACTION_WEB_SEARCH)
+    ).any { i -> try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (e: Exception) { false } }
 
     /** Grande carte « Reprendre » : une seule touche pour retrouver la dernière chaîne ou le dernier film. */
     private fun resumeCard(ch: Channel): View = LinearLayout(this).apply {
@@ -1083,6 +1182,10 @@ open class TvHomeActivity : FragmentActivity() {
             val ch = items[position]
             TileAdapter.bind(this@TvHomeActivity, holder.itemView, ch, position)
             holder.itemView.setTag(R.id.tag_key, ch.key)
+            holder.itemView.setOnFocusChangeListener { x, f ->
+                x.animate().scaleX(if (f) 1.07f else 1f).scaleY(if (f) 1.07f else 1f).setDuration(120).start()
+                if (f) heroChannel(ch)
+            }
             holder.itemView.setOnClickListener { onClick(ch) }
             holder.itemView.setOnLongClickListener { onLong(ch); true }
         }
