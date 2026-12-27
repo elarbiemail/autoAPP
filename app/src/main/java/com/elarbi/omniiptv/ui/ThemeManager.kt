@@ -63,6 +63,17 @@ object ThemeManager {
         v.clipToOutline = true
     }
 
+    /** Opacité des menus posés sur l'image (bande des chaînes, bandeau, barre, fenêtres) : 0..255. */
+    fun glassAlpha(): Int = when (Prefs.glass) { "100" -> 255; "65" -> 166; else -> 217 }
+
+    /** Rend le fond d'un menu translucide selon le réglage (le contenu reste net). */
+    fun glass(v: android.view.View?) {
+        val b = v?.background?.mutate() ?: return
+        b.alpha = glassAlpha()
+    }
+
+    val glassLevels = listOf("100" to "Opaques", "85" to "Translucides", "65" to "Très translucides")
+
     fun shape(): Shape = shapes.firstOrNull { it.id == Prefs.themeShape } ?: shapes[0]
 
     /** Rayon des boutons et puces dessinés dans le code. */
@@ -80,6 +91,7 @@ object ThemeManager {
         a.theme.applyStyle(bg().style, true)
         a.theme.applyStyle(accentDef().style, true)
         a.theme.applyStyle(shape().style, true)
+        a.theme.applyStyle(when (Prefs.glass) { "100" -> R.style.Glass_Opaque; "65" -> R.style.Glass_G65; else -> R.style.Glass_G85 }, true)
         a.window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(background))
     }
 }

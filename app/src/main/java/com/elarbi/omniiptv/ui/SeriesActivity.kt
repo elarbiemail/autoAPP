@@ -46,11 +46,11 @@ class SeriesActivity : FragmentActivity() {
             val ep = episodes.getOrNull(pos) ?: return@setOnItemLongClickListener true
             val seen = Library.isWatched(ep.key)
             val opts = arrayListOf<Pair<String, () -> Unit>>(
-                (if (seen) "Marquer comme non vu" else "✓ Marquer comme vu") to { Library.setWatched(ep, !seen, s.key) },
+                (if (seen) "↺ Marquer comme non vu" else "✓ Marquer comme vu") to { Library.setWatched(ep, !seen, s.key) },
                 "✓ Marquer vus tous les épisodes jusqu'à celui-ci" to { episodes.take(pos + 1).forEach { Library.setWatched(it, true, s.key) } },
                 "▶ Lire depuis le début" to { Library.restart(ep.key); play(pos) }
             )
-            if (Library.seriesWatched(s) > 0) opts += "Effacer tous les épisodes vus" to { Library.clearSeries(s) }
+            if (Library.seriesWatched(s) > 0) opts += "🗑 Effacer tous les épisodes vus" to { Library.clearSeries(s) }
             android.app.AlertDialog.Builder(this).setTitle(ep.name)
                 .setItems(opts.map { it.first }.toTypedArray()) { _, w -> opts[w].second(); adapter.notifyDataSetChanged(); updateStatus() }
                 .setNegativeButton("Fermer", null).show()

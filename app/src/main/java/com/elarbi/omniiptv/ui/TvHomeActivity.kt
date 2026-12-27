@@ -1186,7 +1186,7 @@ open class TvHomeActivity : FragmentActivity() {
         addView(logo, LinearLayout.LayoutParams(dp(120), dp(68)).apply { marginEnd = dp(16) })
         val texts = LinearLayout(this@TvHomeActivity).apply { orientation = LinearLayout.VERTICAL }
         texts.addView(TextView(this@TvHomeActivity).apply {
-            text = "▶  Reprendre : ${ch.name}"
+            text = "▶ Reprendre : ${ch.name}"
             textSize = 20f; setTextColor(Color.WHITE); setTypeface(typeface, Typeface.BOLD); isSingleLine = true
             ellipsize = android.text.TextUtils.TruncateAt.END
         })
@@ -1651,7 +1651,7 @@ open class TvHomeActivity : FragmentActivity() {
                 confirm("Supprimer la liste « ${l.name} » ?") { FavLists.delete(l.id); Prefs.favList = FavLists.DEFAULT; reshow() }
             }
         }
-        opts += "Vider la liste" to {
+        opts += "🗑 Vider la liste" to {
             confirm("Retirer tous les éléments de « ${l.name} » ?") {
                 FavLists.items(l.id).forEach { FavLists.remove(l.id, it.key) }; reshow()
             }
@@ -1700,7 +1700,7 @@ open class TvHomeActivity : FragmentActivity() {
             val icon = sections.first { it.first == g.tab }.second
             val hidden = if (Edits.isGroupHidden(sid, g.group)) "🚫 " else ""
             val lock = if (g.group in Prefs.lockedGroups) "🔒 " else ""
-            val moving = if (movingGroup == g.tab to g.group) "↕  " else ""
+            val moving = if (movingGroup == g.tab to g.group) "↕ " else ""
             "$moving$icon $hidden$lock${g.group.removePrefix("Films · ").removePrefix("Séries · ")}  (${fmt(g.count)})"
         }
         val grpFilter = searchField("Filtrer les catégories…")
@@ -2130,15 +2130,15 @@ open class TvHomeActivity : FragmentActivity() {
             opts += "↑ Monter dans la liste" to { FavLists.move(favListId, ch.key, -1); invalidate() }
             opts += "↓ Descendre dans la liste" to { FavLists.move(favListId, ch.key, 1); invalidate() }
             opts += "⇈ Placer en tête" to { FavLists.move(favListId, ch.key, -10_000); invalidate() }
-            opts += "Retirer de « ${FavLists.name(favListId)} »" to { FavLists.remove(favListId, ch.key); invalidate() }
+            opts += "➖ Retirer de « ${FavLists.name(favListId)} »" to { FavLists.remove(favListId, ch.key); invalidate() }
         }
-        if (ch.isVod) opts += (if (Library.isWatch(ch.key)) "Retirer de « À regarder »" else "Ajouter à « À regarder »") to { Library.toggleWatch(ch); invalidate() }
-        if (ch.isVod && !ch.isSeries) opts += (if (Library.isWatched(ch.key)) "Marquer comme non vu" else "✓ Marquer comme vu") to {
+        if (ch.isVod) opts += (if (Library.isWatch(ch.key)) "➖ Retirer de « À regarder »" else "🔖 Ajouter à « À regarder »") to { Library.toggleWatch(ch); invalidate() }
+        if (ch.isVod && !ch.isSeries) opts += (if (Library.isWatched(ch.key)) "↺ Marquer comme non vu" else "✓ Marquer comme vu") to {
             Library.setWatched(ch, !Library.isWatched(ch.key)); invalidate()
         }
-        if (ch.isSeries && Library.seriesWatched(ch) > 0) opts += "Effacer les épisodes vus (${Library.seriesWatched(ch)})" to { Library.clearSeries(ch); invalidate() }
-        if (Library.resume.containsKey(ch.key)) opts += "Retirer de « Continuer à regarder »" to { Library.finish(ch); invalidate() }
-        opts += "Raccourci sur l'écran d'accueil du téléviseur" to {
+        if (ch.isSeries && Library.seriesWatched(ch) > 0) opts += "🗑 Effacer les épisodes vus (${Library.seriesWatched(ch)})" to { Library.clearSeries(ch); invalidate() }
+        if (Library.resume.containsKey(ch.key)) opts += "➖ Retirer de « Continuer à regarder »" to { Library.finish(ch); invalidate() }
+        opts += "📌 Raccourci sur l'écran d'accueil du téléviseur" to {
             if (!com.elarbi.omniiptv.home.Shortcuts.pin(this, ch))
                 Ui.toast(this, "Sur ce téléviseur, les favoris et films en cours apparaissent dans la rangée Omni IPTV de l'accueil.")
         }

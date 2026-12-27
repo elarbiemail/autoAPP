@@ -152,20 +152,20 @@ class ChannelManagerActivity : FragmentActivity() {
         val s = sid ?: return
         val hidden = Edits.isHidden(ch)
         val items = ArrayList<Pair<String, () -> Unit>>()
-        items += "Regarder" to {
+        items += "▶ Regarder" to {
             Repo.playContext = channels
             startActivity(Intent(this, PlayerActivity::class.java).putExtra("key", ch.key))
         }
-        items += "Renommer" to { prompt("Nom de la chaîne", ch.name) { n -> if (n.isNotBlank()) Edits.update(s, ch.key) { it.name = n }; reload() } }
-        items += "Monter" to { Edits.moveChannel(s, ch.key, -1); reload() }
-        items += "Descendre" to { Edits.moveChannel(s, ch.key, 1); reload() }
-        items += "Déplacer vers un autre groupe" to { moveToGroup(ch) }
-        items += (if (hidden) "Afficher la chaîne" else "Masquer la chaîne") to { Edits.update(s, ch.key) { it.hidden = !hidden }; reload() }
-        items += (if (Repo.isFavorite(ch.key)) "Retirer des favoris" else "Ajouter aux favoris") to { Repo.toggleFavorite(ch); HomeSyncWorker.runNow(this); reload() }
-        if (ch.isVod) items += (if (Library.isWatch(ch.key)) "Retirer de « À regarder »" else "Ajouter à « À regarder »") to { Library.toggleWatch(ch); reload() }
-        items += "Associer au guide TV…" to { mapEpg(ch) }
-        items += "Changer le logo (URL)…" to { prompt("Adresse de l'image du logo", ch.logo) { u -> Edits.update(s, ch.key) { it.logo = u.ifBlank { null } }; reload() } }
-        items += "Rétablir les valeurs d'origine" to { Edits.clear(s, ch.key); reload() }
+        items += "✏ Renommer" to { prompt("Nom de la chaîne", ch.name) { n -> if (n.isNotBlank()) Edits.update(s, ch.key) { it.name = n }; reload() } }
+        items += "↑ Monter" to { Edits.moveChannel(s, ch.key, -1); reload() }
+        items += "↓ Descendre" to { Edits.moveChannel(s, ch.key, 1); reload() }
+        items += "📂 Déplacer vers un autre groupe" to { moveToGroup(ch) }
+        items += (if (hidden) "👁 Afficher la chaîne" else "🚫 Masquer la chaîne") to { Edits.update(s, ch.key) { it.hidden = !hidden }; reload() }
+        items += (if (Repo.isFavorite(ch.key)) "☆ Retirer des favoris" else "★ Ajouter aux favoris") to { Repo.toggleFavorite(ch); HomeSyncWorker.runNow(this); reload() }
+        if (ch.isVod) items += (if (Library.isWatch(ch.key)) "➖ Retirer de « À regarder »" else "🔖 Ajouter à « À regarder »") to { Library.toggleWatch(ch); reload() }
+        items += "📅 Associer au guide TV…" to { mapEpg(ch) }
+        items += "🖼 Changer le logo (URL)…" to { prompt("Adresse de l'image du logo", ch.logo) { u -> Edits.update(s, ch.key) { it.logo = u.ifBlank { null } }; reload() } }
+        items += "↺ Rétablir les valeurs d'origine" to { Edits.clear(s, ch.key); reload() }
         AlertDialog.Builder(this).setTitle(ch.name)
             .setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }
             .show()

@@ -19,6 +19,10 @@ object Prefs {
         get() = p.getBoolean("homeDock", true)
         set(v) = p.edit().putBoolean("homeDock", v).apply()
     /** Aperçu vidéo de la chaîne dans la vitrine de l'accueil. */
+    /** Transparence des menus : « 100 » opaques, « 85 » translucides, « 65 » très translucides. */
+    var glass: String
+        get() = p.getString("glass", "85") ?: "85"
+        set(v) = p.edit().putString("glass", v).apply()
     var heroPreview: Boolean
         get() = p.getBoolean("heroPreview", true)
         set(v) = p.edit().putBoolean("heroPreview", v).apply()

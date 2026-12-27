@@ -51,7 +51,7 @@ class SettingsActivity : FragmentActivity() {
         buildList {
             add("🔌  Sources" to { sources() })
             add("🗂  Listes et guide TV" to { lists() })
-            add("▶  Lecture et décodage" to { playback() })
+            add("🎬  Lecture et décodage" to { playback() })
             add("🖥  Affichage et démarrage" to { display() })
             add("🏠  Écran d'accueil du TV" to { homeScreen() })
             add("🚀  Lanceur du téléviseur" to { launcher() })
@@ -59,7 +59,7 @@ class SettingsActivity : FragmentActivity() {
             add("🎨  Thème" to { theme() })
             add("🔒  Contrôle parental" to { parental() })
             add("⏰  Rappels" to { reminders() })
-            add("⬆  Mise à jour" to { updates() })
+            add("🔄  Mise à jour" to { updates() })
             add("💾  Sauvegarde et aide" to { backupHelp() })
         }
     }
@@ -532,7 +532,7 @@ class SettingsActivity : FragmentActivity() {
                 .setPositiveButton("OK") { _, _ -> e.text.toString().trim().takeIf { it.isNotEmpty() }?.let { H.update(this, r.copy(name = it.take(40))); syncHome() } }
                 .setNegativeButton("Annuler", null).show()
         }
-        opts += "Contenu : ${H.kindLabel(r)}" to { chooseHomeContent { k, a, _ -> H.update(this, r.copy(kind = k, arg = a)); syncHome() } }
+        opts += "🧩 Contenu : ${H.kindLabel(r)}" to { chooseHomeContent { k, a, _ -> H.update(this, r.copy(kind = k, arg = a)); syncHome() } }
         opts += "Nombre d'éléments : ${r.max}" to {
             val n = listOf(10, 20, 30, 40, 60)
             AlertDialog.Builder(this).setTitle("Nombre d'éléments")
@@ -545,7 +545,7 @@ class SettingsActivity : FragmentActivity() {
         opts += (if (r.enabled) "⬜ Retirer de l'accueil" else "✅ Afficher sur l'accueil") to {
             val n = r.copy(enabled = !r.enabled); H.update(this, n); syncHome(showRow = if (n.enabled) n else null)
         }
-        if (r.enabled) opts += "Demander l'affichage sur l'accueil" to { syncHome(showRow = r) }
+        if (r.enabled) opts += "📌 Demander l'affichage sur l'accueil" to { syncHome(showRow = r) }
         opts += "↑ Monter" to { H.move(this, r.id, -1); render() }
         opts += "↓ Descendre" to { H.move(this, r.id, 1); render() }
         opts += "🗑 Supprimer la rangée" to {
@@ -605,6 +605,16 @@ class SettingsActivity : FragmentActivity() {
                 .setSingleChoiceItems(l.map { it.label }.toTypedArray(), l.indexOf(ThemeManager.shape())) { d, w ->
                     d.dismiss()
                     Prefs.themeShape = l[w].id
+                    restartForTheme()
+                }.setNegativeButton("Annuler", null).show()
+        }
+        val g = ThemeManager.glassLevels
+        row("Transparence des menus", (g.firstOrNull { it.first == Prefs.glass }?.second ?: "Translucides") +
+            " — bande des chaînes, bandeau, barre et fenêtres posés sur l'image") {
+            AlertDialog.Builder(this).setTitle("Transparence des menus")
+                .setSingleChoiceItems(g.map { it.second }.toTypedArray(), g.indexOfFirst { it.first == Prefs.glass }.coerceAtLeast(0)) { d, w ->
+                    d.dismiss()
+                    Prefs.glass = g[w].first
                     restartForTheme()
                 }.setNegativeButton("Annuler", null).show()
         }

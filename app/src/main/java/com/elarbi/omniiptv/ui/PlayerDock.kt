@@ -59,7 +59,7 @@ class PlayerDock(private val a: Activity, root: FrameLayout) {
             setPadding(dp(28), dp(18), dp(28), 0)
         }
         top.addView(text(15f, Color.WHITE, false).apply {
-            text = "▶  La chaîne continue  •  Retour : revenir à l'image"
+            text = "▶ La chaîne continue  •  Retour : revenir à l'image"
             background = pill(0x8C000000.toInt())
             setPadding(dp(16), dp(7), dp(16), dp(7))
         })
@@ -73,7 +73,11 @@ class PlayerDock(private val a: Activity, root: FrameLayout) {
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0xC8000000.toInt(), 0xF0000000.toInt()))
             setPadding(dp(28), dp(40), dp(28), dp(22))
         }
-        val row1 = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
+        // Chaînes récentes : une rangée à droite, au-dessus du programme (toute la largeur disponible).
+        val rec = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL or Gravity.END }
+        rec.addView(recentHeader, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(12) })
+        rec.addView(recentBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        panel.addView(rec, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
         val card = LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -87,15 +91,13 @@ class PlayerDock(private val a: Activity, root: FrameLayout) {
         texts.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply { topMargin = dp(5); bottomMargin = dp(4) })
         texts.addView(next)
         card.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        row1.addView(card, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(16) })
-        val rec = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        rec.addView(recentHeader, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
-        rec.addView(recentBox)
-        row1.addView(rec, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        panel.addView(row1)
+        ThemeManager.glass(card)
+        panel.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // Marge autour des cases : la case choisie grossit sans être coupée.
+        tiles.setPadding(dp(8), dp(8), dp(8), dp(8))
         val scroll = HorizontalScrollView(a).apply { isHorizontalScrollBarEnabled = false; clipToPadding = false; isFillViewport = false }
         scroll.addView(tiles)
-        panel.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14) })
+        panel.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
         view.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         root.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
@@ -156,6 +158,7 @@ class PlayerDock(private val a: Activity, root: FrameLayout) {
         isFocusable = true
         isClickable = true
         background = ContextCompat.getDrawable(a, R.drawable.bg_dock)
+        ThemeManager.glass(this)
         val icon = TextView(a).apply {
             text = item.icon
             textSize = 17f
@@ -182,6 +185,7 @@ class PlayerDock(private val a: Activity, root: FrameLayout) {
         isFocusable = true
         isClickable = true
         background = ContextCompat.getDrawable(a, R.drawable.bg_dock)
+        ThemeManager.glass(this)
         setPadding(dp(8), 0, dp(14), 0)
         val l = ImageView(a).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
         if (ch.logo.isNotBlank()) Glide.with(a).load(ch.logo).error(R.drawable.ic_tv).into(l) else l.setImageResource(R.drawable.ic_tv)
@@ -190,10 +194,10 @@ class PlayerDock(private val a: Activity, root: FrameLayout) {
             text = ch.name
             textSize = 14f
             setTextColor(Color.WHITE)
-            maxLines = 1
+            isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
-            maxWidth = dp(120)
-        })
+            maxWidth = dp(150)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         setOnClickListener { hide(); onRecent(ch) }
     }
 

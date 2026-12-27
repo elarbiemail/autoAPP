@@ -17,6 +17,25 @@
         <item name="android:windowBackground">@drawable/bg_dialog</item>
         <item name="android:colorAccent">?attr/omniAccent</item>
     </style>
+    <!-- Transparence des menus (Réglages › Thème) : fenêtres de dialogue translucides, fond moins assombri. -->
+    <style name="OmniDialog.Glass85">
+        <item name="android:windowBackground">@drawable/bg_dialog_85</item>
+        <item name="android:backgroundDimAmount">0.35</item>
+    </style>
+    <style name="OmniDialog.Glass65">
+        <item name="android:windowBackground">@drawable/bg_dialog_65</item>
+        <item name="android:backgroundDimAmount">0.15</item>
+    </style>
+    <style name="Glass" />
+    <style name="Glass.Opaque">
+        <item name="android:alertDialogTheme">@style/OmniDialog</item>
+    </style>
+    <style name="Glass.G85">
+        <item name="android:alertDialogTheme">@style/OmniDialog.Glass85</item>
+    </style>
+    <style name="Glass.G65">
+        <item name="android:alertDialogTheme">@style/OmniDialog.Glass65</item>
+    </style>
     <style name="Shape" />
     <style name="Shape.Round">
         <item name="omniRadius">14dp</item>

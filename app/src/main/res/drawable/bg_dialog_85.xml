@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fenêtre de dialogue translucide (85 %) : l'image reste visible derrière. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="16dp" android:insetTop="16dp" android:insetRight="16dp" android:insetBottom="16dp">
+    <shape>
+        <solid android:color="#D91E2530" />
+        <corners android:radius="?attr/omniRadius" />
+    </shape>
+</inset>

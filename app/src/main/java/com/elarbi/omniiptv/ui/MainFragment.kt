@@ -127,25 +127,25 @@ class MainFragment : BrowseSupportFragment() {
         if (item !is Channel) return
         val ctx = requireContext()
         val opts = ArrayList<Pair<String, () -> Unit>>()
-        opts += (if (Repo.isFavorite(item.key)) "Retirer des favoris" else "Ajouter aux favoris") to {
+        opts += (if (Repo.isFavorite(item.key)) "☆ Retirer des favoris" else "★ Ajouter aux favoris") to {
             val added = Repo.toggleFavorite(item)
             Ui.toast(ctx, if (added) "Ajoutée aux favoris" else "Retirée des favoris")
             HomeSyncWorker.runNow(ctx)
         }
-        opts += (if (Library.isWatch(item.key)) "Retirer de « À regarder »" else "Ajouter à « À regarder »") to {
+        opts += (if (Library.isWatch(item.key)) "➖ Retirer de « À regarder »" else "🔖 Ajouter à « À regarder »") to {
             Ui.toast(ctx, if (Library.toggleWatch(item)) "Ajouté à « À regarder »" else "Retiré de « À regarder »")
         }
-        if (item.isVod && !item.isSeries) opts += (if (Library.isWatched(item.key)) "Marquer comme non vu" else "✓ Marquer comme vu") to {
+        if (item.isVod && !item.isSeries) opts += (if (Library.isWatched(item.key)) "↺ Marquer comme non vu" else "✓ Marquer comme vu") to {
             Library.setWatched(item, !Library.isWatched(item.key))
         }
-        if (Library.resume.containsKey(item.key)) opts += "Retirer de « Continuer la lecture »" to { Library.finish(item) }
-        opts += "Ajouter un raccourci sur l'écran d'accueil" to {
+        if (Library.resume.containsKey(item.key)) opts += "➖ Retirer de « Continuer la lecture »" to { Library.finish(item) }
+        opts += "➕ Ajouter un raccourci sur l'écran d'accueil" to {
             if (!com.elarbi.omniiptv.home.Shortcuts.pin(ctx, item)) {
                 Ui.toast(ctx, "Sur le téléviseur : ajoutez-le aux favoris, il apparaîtra dans la rangée Omni IPTV de l'accueil.")
             }
         }
         if (Repo.sources.any { it.id == item.sourceId }) {
-            opts += "Masquer" to { Edits.update(item.sourceId, item.key) { it.hidden = true } }
+            opts += "🚫 Masquer" to { Edits.update(item.sourceId, item.key) { it.hidden = true } }
             opts += "Gérer les chaînes…" to {
                 startActivity(Intent(ctx, ChannelManagerActivity::class.java).putExtra("source", item.sourceId))
             }

@@ -190,6 +190,9 @@ class PlayerActivity : FragmentActivity() {
         statsView = findViewById(R.id.stats)
         tvView = findViewById(R.id.tv_view)
         dock = PlayerDock(this, playerView.parent as android.widget.FrameLayout)
+        // Menus posés sur l'image : translucides selon Réglages › Thème › Transparence des menus.
+        ThemeManager.glass(side)
+        ThemeManager.glass(info)
         dock.onRecent = { c -> playChannel(c) }
         tvView.setCallback(object : android.media.tv.TvView.TvInputCallback() {
             override fun onVideoAvailable(inputId: String) {
@@ -832,13 +835,13 @@ class PlayerActivity : FragmentActivity() {
     private fun options() {
         val ch = list.getOrNull(index) ?: return
         val items = ArrayList<Pair<String, () -> Unit>>()
-        items += "Qualité vidéo ($qualityLabel)" to { trackMenu(C.TRACK_TYPE_VIDEO) }
+        items += "🎞 Qualité vidéo ($qualityLabel)" to { trackMenu(C.TRACK_TYPE_VIDEO) }
         val audios = audioTracks()
         val cur = audios.firstOrNull { it.third }?.second
         items += "🔊 Langue audio" + (if (audios.size > 1) " (${audios.size} pistes" + (cur?.let { " • " + audioLabel(it) } ?: "") + ")" else "") to { audioMenu() }
         items += "💬 Sous-titres" + subsSummary() to { subtitleMenu() }
-        items += "Format de l'image" to { aspectMenu() }
-        items += (if (showStats) "Masquer les statistiques" else "Afficher vitesse et statistiques") to {
+        items += "🖼 Format de l'image" to { aspectMenu() }
+        items += (if (showStats) "📊 Masquer les statistiques" else "📊 Afficher vitesse et statistiques") to {
             showStats = !showStats
             statsView.visibility = if (showStats) View.VISIBLE else View.GONE
             statsView.text = statsText()
@@ -850,20 +853,20 @@ class PlayerActivity : FragmentActivity() {
         }
         com.elarbi.omniiptv.data.FavLists.let { F ->
             val t = favTarget()
-            items += (if (F.contains(t, ch.key)) "Retirer de « ${F.name(t)} »" else "Ajouter à « ${F.name(t)} »") to { toggleFav() }
+            items += (if (F.contains(t, ch.key)) "☆ Retirer de « ${F.name(t)} »" else "★ Ajouter à « ${F.name(t)} »") to { toggleFav() }
         }
-        items += (if (Library.isWatch(ch.key)) "Retirer de « À regarder »" else "Ajouter à « À regarder »") to {
+        items += (if (Library.isWatch(ch.key)) "➖ Retirer de « À regarder »" else "🔖 Ajouter à « À regarder »") to {
             Ui.toast(this, if (Library.toggleWatch(ch)) "Ajouté à « À regarder »" else "Retiré de « À regarder »")
         }
-        if (ch.isVod) items += "Recommencer depuis le début" to { Library.restart(ch.key); player.seekTo(0) }
-        if (previousIndex in list.indices) items += "Chaîne précédente : ${list[previousIndex].name}" to { goTo(previousIndex) }
-        items += "Liste des chaînes" to { openSide() }
+        if (ch.isVod) items += "⏮ Recommencer depuis le début" to { Library.restart(ch.key); player.seekTo(0) }
+        if (previousIndex in list.indices) items += "↩ Chaîne précédente : ${list[previousIndex].name}" to { goTo(previousIndex) }
+        items += "☰ Liste des chaînes" to { openSide() }
         items += "📋 Changer de liste (favoris, récentes, sources…)" to { openSide(); showSideLists() }
         items += "⚙ Réglages de l'application" to { startActivity(Intent(this, SettingsActivity::class.java)) }
         val left = if (sleepAt > System.currentTimeMillis()) " (reste ${(sleepAt - System.currentTimeMillis()) / 60000 + 1} min)" else ""
-        items += "Minuterie de mise en veille$left" to { sleepMenu() }
+        items += "⏲ Minuterie de mise en veille$left" to { sleepMenu() }
         if (packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
-            items += "Image dans l'image" to { enterPip() }
+            items += "🔲 Image dans l'image" to { enterPip() }
         }
         AlertDialog.Builder(this)
             .setTitle(ch.name)
@@ -1203,7 +1206,7 @@ class PlayerActivity : FragmentActivity() {
         }
         if (list.size < 2) return
         zap(delta)
-        list.getOrNull(index)?.let { showGestureText((if (delta > 0) "▶  " else "◀  ") + "${index + 1}. ${it.name}") }
+        list.getOrNull(index)?.let { showGestureText((if (delta > 0) "▶ " else "◀  ") + "${index + 1}. ${it.name}") }
     }
 
     /**
