@@ -182,6 +182,7 @@ object Repo {
         file("epgicons_$id.json").delete()
         file("epgindex_$id.json").delete()
         file("edits_$id.json").delete()
+        CatFilter.set(id, null)
         saveSources()
         bump()
     }
@@ -194,6 +195,7 @@ object Repo {
 
     /** Taille du fichier de la liste enregistrée (octets). */
     fun listFileSize(sourceId: String): Long = file("ch_$sourceId.json").length()
+    fun listFile(sourceId: String): File = file("ch_$sourceId.json")
 
     /**
      * Liste d'une source. Le fichier est lu hors du verrou général : une grosse liste qui se charge
@@ -224,6 +226,51 @@ object Repo {
         Shown.invalidate()
         bump()
     }
+
+    class Purge(val before: Long, val after: Long, val removed: IntArray, val kept: Int)
+
+    /**
+     * Applique les catégories choisies à la liste enregistrée, sans rien retélécharger (lecture en flux,
+     * même pour une liste trop grosse pour la mémoire), et retire du guide TV les chaînes purgées.
+     */
+    fun purgeCategories(sourceId: String): Purge {
+        val f = CatFilter.get(sourceId)
+        val lf = file("ch_$sourceId.json")
+        val before = lf.length()
+        val removed = IntArray(3)
+        if (f == null || !lf.exists()) return Purge(before, before, removed, 0)
+        val kept = JsonStream.filterChannels(lf) { c ->
+            val ok = f.allows(c)
+            if (!ok && !CatFilter.isEpisode(c)) removed[CatFilter.kindOf(c)]++
+            ok
+        }
+        synchronized(this) { channelCache.remove(sourceId) }
+        loadFailed.remove(sourceId)
+        // Guide TV : seules les chaînes gardées conservent leurs programmes.
+        try {
+            val ef = file("epg_$sourceId.json")
+            if (ef.exists()) {
+                val keys = HashSet<String>()
+                JsonStream.forEachChannel(lf) { c -> if (!c.isVod) { keys.addAll(epgKeys(c)); keys.addAll(epgKeys(Edits.apply(c))) } }
+                val m = JsonStream.readEpg(ef)
+                val k = m.filterKeys { it in keys }
+                if (k.size < m.size) JsonStream.writeEpg(ef, k)
+                synchronized(this) { epgCache.remove(sourceId) }
+            }
+        } catch (e: Throwable) { Log.w("Repo", "purge epg", e) }
+        Shown.invalidate()
+        bump()
+        return Purge(before, lf.length(), removed, kept)
+    }
+
+    /** Catégories proposées par le serveur (Xtream, portail) ; null si la source n'en fournit pas ou ne répond pas. */
+    fun remoteCategories(s: Source): Triple<List<String>, List<String>, List<String>>? = try {
+        when (s.type) {
+            SourceType.XTREAM -> XtreamClient(s).categoryNames()
+            SourceType.STALKER -> stalker(s.id).categoryNames()
+            else -> null
+        }
+    } catch (e: Exception) { Log.w("Repo", "catégories", e); null }
 
     /** Libère la mémoire des listes et guides (les fichiers restent enregistrés). */
     fun trimMemory() {
@@ -260,31 +307,38 @@ object Repo {
         var autoEpg = ""
         checkSpace()
         val liveOnly = s.id in Prefs.liveOnlySources
+        // Catégories choisies : les autres ne sont ni demandées (si possible) ni enregistrées.
+        val cf = if (s.type == SourceType.M3U || s.type == SourceType.XTREAM || s.type == SourceType.STALKER) CatFilter.get(s.id) else null
         val old = channels(s.id)   // liste enregistrée, pour la comparaison
         val raw: List<Channel> = when (s.type) {
             SourceType.M3U -> {
+                // Lecture filtrée : les catégories non choisies ne sont pas gardées en mémoire.
+                val keep: ((String, Boolean) -> Boolean)? = cf?.let { f -> { g: String, vod: Boolean -> f.allows(g) || (vod && f.allows("Séries · $g")) } }
                 val r = Http.openTracked(s.url, "Téléchargement et lecture de la liste", uaHeaders(s)).use { input ->
-                    input.bufferedReader(Charsets.UTF_8).useLines { lines -> M3uParser.parseLines(lines, s.id) }
+                    input.bufferedReader(Charsets.UTF_8).useLines { lines -> M3uParser.parseLines(lines, s.id, keep, liveOnly) }
                 }
                 autoEpg = r.epgUrl
-                if (liveOnly) r.channels.filter { !it.isVod } else r.channels
+                r.channels
             }
             SourceType.XTREAM -> {
                 val x = XtreamClient(s)
                 autoEpg = x.epgUrl()
-                x.channels(withVod = !liveOnly)
+                x.channels(withVod = !liveOnly, filter = cf)
             }
             SourceType.STALKER -> {
                 synchronized(stalkers) { stalkers.remove(s.id) }
                 val c = stalker(s.id)
-                val previousVod = old.filter { it.isVod }
-                val live = c.channels()
+                val previousVod = old.filter { it.isVod && (cf == null || cf.allows(it)) }
+                val live = c.channels().let { l -> if (cf == null) l else l.filter { cf.allows(it) } }
                 // Les chaînes sont enregistrées tout de suite : elles restent disponibles même si la suite est interrompue.
                 commit(s.id, live + previousVod)
                 prefs.edit().putLong("lastrefresh_${s.id}", System.currentTimeMillis()).apply()
                 val counts = vodCounts(s.id)
                 val vod = if (liveOnly) emptyList() else try {
-                    c.vod(previousVod, counts) { partial -> if (partial.size > previousVod.size) commit(s.id, live + partial) }
+                    c.vod(previousVod, counts, cf) { partial ->
+                        val p = if (cf == null) partial else partial.filter { cf.allows(it) }
+                        if (p.size > previousVod.size) commit(s.id, live + p)
+                    }
                 } catch (e: Exception) { Log.w("Repo", "stalker vod", e); emptyList() }
                 if (vod.isNotEmpty()) saveVodCounts(s.id, c.vodCounts)
                 if (liveOnly) live else live + vod.ifEmpty { previousVod }
@@ -292,9 +346,11 @@ object Repo {
             SourceType.YOUTUBE -> return@withContext channels(s.id).size
             SourceType.TUNER -> TunerSource.channels(app)
         }
-        if (raw.isEmpty()) throw IOException("Aucune chaîne trouvée")
+        if (raw.isEmpty()) throw IOException(if (cf != null) "Aucune chaîne dans les catégories choisies : modifiez « Catégories à télécharger » de cette source." else "Aucune chaîne trouvée")
         // Films et séries mélangés (M3U, catégories VOD) : les épisodes sont regroupés en fiches séries.
-        val list = if (s.type == SourceType.YOUTUBE || s.type == SourceType.TUNER) raw else SeriesGrouper.apply(s.id, raw)
+        val grouped = if (s.type == SourceType.YOUTUBE || s.type == SourceType.TUNER) raw else SeriesGrouper.apply(s.id, raw)
+        val list = if (cf == null) grouped else grouped.filter { cf.allows(it) }
+        if (list.isEmpty()) throw IOException("Aucune chaîne dans les catégories choisies : modifiez « Catégories à télécharger » de cette source.")
         Loading.items(list.size)
         // Comparaison avec la liste enregistrée : nouveautés, retraits, modifications.
         val summary = compare(old, list)

@@ -463,8 +463,23 @@ class StalkerClient(private val s: Source) {
     /** Nombre d'éléments par catégorie au dernier chargement (pour ne recharger que ce qui a changé). */
     val vodCounts = HashMap<String, Int>()
 
+    /** Catégories du portail (direct, films, séries), sans télécharger les listes. */
+    fun categoryNames(): Triple<List<String>, List<String>, List<String>> {
+        login()
+        val live = categories("itv", "get_genres").filter { it.first != "*" }.map { it.second }.filter { it.isNotBlank() }
+        val vod = categories("vod", "get_categories").filter { it.first != "*" && it.first.isNotBlank() }.map { "Films · ${it.second}" }
+        val ser = try { categories("series", "get_categories").filter { it.first != "*" && it.first.isNotBlank() }.map { "Séries · ${it.second}" } }
+            catch (e: Exception) { emptyList() }
+        return Triple(live, vod, ser)
+    }
+
+    /** Catégorie du module « vod » à demander : ses films, ou ses séries si elles ont été choisies. */
+    private fun wantVod(f: CatFilter.F?, title: String) =
+        f == null || f.allows("Films · $title") || CatFilter.canon("Séries · $title") in f.kept
+
     fun vod(
         previous: List<Channel> = emptyList(), savedCounts: Map<String, Int> = emptyMap(),
+        filter: CatFilter.F? = null,
         onBatch: ((List<Channel>) -> Unit)? = null
     ): List<Channel> {
         val previousByGroup = previous.groupBy { it.group }
@@ -474,7 +489,7 @@ class StalkerClient(private val s: Source) {
         var budget = MAX_VOD_PAGES
         val base = Loading.items
         Loading.step("Catégories de films et séries…")
-        val cats = categories("vod", "get_categories").filter { it.first != "*" && it.first.isNotBlank() }
+        val cats = categories("vod", "get_categories").filter { it.first != "*" && it.first.isNotBlank() && wantVod(filter, it.second) }
         for ((ci, cat) in cats.withIndex()) {
             val (cid, title) = cat
             if (budget <= 0) break
@@ -520,8 +535,8 @@ class StalkerClient(private val s: Source) {
             onBatch?.invoke(ArrayList(out))
         }
         if (reused > 0) Loading.step("Films et séries : $reused catégorie(s) inchangée(s) reprises de la liste enregistrée")
-        seriesModule(out, previous, savedCounts, onBatch)
-        return out
+        seriesModule(out, previous, savedCounts, filter, onBatch)
+        return if (filter == null) out else out.filter { filter.allows(it) }
     }
 
     /** Série dans le module « vod » : drapeau is_series (texte, nombre ou booléen) ou liste d'épisodes non vide. */
@@ -538,10 +553,10 @@ class StalkerClient(private val s: Source) {
      */
     private fun seriesModule(
         out: ArrayList<Channel>, previous: List<Channel>, savedCounts: Map<String, Int>,
-        onBatch: ((List<Channel>) -> Unit)?
+        filter: CatFilter.F?, onBatch: ((List<Channel>) -> Unit)?
     ) {
         val cats = try {
-            categories("series", "get_categories").filter { it.first != "*" && it.first.isNotBlank() }
+            categories("series", "get_categories").filter { it.first != "*" && it.first.isNotBlank() && (filter == null || filter.allows("Séries · ${it.second}")) }
         } catch (e: Exception) { return }
         if (cats.isEmpty()) return
         val known = out.filter { it.isSeries }.map { EpgNorm.norm(it.name) }.toHashSet()

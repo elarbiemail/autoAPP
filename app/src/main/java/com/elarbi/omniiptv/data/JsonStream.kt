@@ -60,21 +60,63 @@ object JsonStream {
         val tmp = File(file.parentFile, file.name + ".tmp")
         JsonWriter(BufferedWriter(tmp.writer(Charsets.UTF_8), 65536)).use { w ->
             w.beginArray()
-            for (c in list) {
-                w.beginObject()
-                w.name("k").value(c.key); w.name("s").value(c.sourceId); w.name("n").value(c.name); w.name("u").value(c.url)
-                if (c.logo.isNotEmpty()) w.name("l").value(c.logo)
-                if (c.group.isNotEmpty()) w.name("g").value(c.group)
-                if (c.epgId.isNotEmpty()) w.name("e").value(c.epgId)
-                if (c.userAgent.isNotEmpty()) w.name("a").value(c.userAgent)
-                if (c.referer.isNotEmpty()) w.name("r").value(c.referer)
-                if (c.isVod) w.name("v").value(true)
-                if (c.archive > 0) w.name("c").value(c.archive.toLong())
-                w.endObject()
-            }
+            for (c in list) writeOne(w, c)
             w.endArray()
         }
         if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+    }
+
+    private fun writeOne(w: JsonWriter, c: Channel) {
+        w.beginObject()
+        w.name("k").value(c.key); w.name("s").value(c.sourceId); w.name("n").value(c.name); w.name("u").value(c.url)
+        if (c.logo.isNotEmpty()) w.name("l").value(c.logo)
+        if (c.group.isNotEmpty()) w.name("g").value(c.group)
+        if (c.epgId.isNotEmpty()) w.name("e").value(c.epgId)
+        if (c.userAgent.isNotEmpty()) w.name("a").value(c.userAgent)
+        if (c.referer.isNotEmpty()) w.name("r").value(c.referer)
+        if (c.isVod) w.name("v").value(true)
+        if (c.archive > 0) w.name("c").value(c.archive.toLong())
+        w.endObject()
+    }
+
+    /** Parcourt la liste enregistrée chaîne par chaîne, sans la garder en mémoire (listes trop grosses). */
+    fun forEachChannel(file: File, f: (Channel) -> Unit) {
+        if (!file.exists()) return
+        file.inputStream().use { input ->
+            val r = reader(input)
+            r.beginArray()
+            while (r.hasNext()) {
+                var k = ""; var s = ""; var n = ""; var u = ""; var l = ""; var g = ""; var e = ""; var a = ""; var rf = ""
+                var v = false; var c = 0
+                r.beginObject()
+                while (r.hasNext()) {
+                    when (r.nextName()) {
+                        "k" -> k = value(r); "s" -> s = value(r); "n" -> n = value(r); "u" -> u = value(r)
+                        "l" -> l = value(r); "g" -> g = value(r); "e" -> e = value(r); "a" -> a = value(r); "r" -> rf = value(r)
+                        "v" -> v = value(r).let { it == "1" || it == "true" }
+                        "c" -> c = value(r).toIntOrNull() ?: 0
+                        else -> r.skipValue()
+                    }
+                }
+                r.endObject()
+                if (k.isNotEmpty()) f(Channel(k, s, n, u, l, g, e, a, rf, v, c))
+            }
+            r.endArray()
+        }
+    }
+
+    /** Réécrit la liste enregistrée en ne gardant que les chaînes acceptées, en flux. Renvoie le nombre gardé. */
+    fun filterChannels(file: File, keep: (Channel) -> Boolean): Int {
+        if (!file.exists()) return 0
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        var n = 0
+        JsonWriter(BufferedWriter(tmp.writer(Charsets.UTF_8), 65536)).use { w ->
+            w.beginArray()
+            forEachChannel(file) { c -> if (keep(c)) { writeOne(w, c); n++ } }
+            w.endArray()
+        }
+        if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+        return n
     }
 
     fun readChannels(file: File): List<Channel> {

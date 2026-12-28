@@ -31,7 +31,41 @@ class XtreamClient(private val s: Source) {
         return "$base/timeshift/${s.username}/${s.password}/$minutes/${f.format(java.util.Date(start))}/$streamId.ts"
     }
 
-    fun channels(withVod: Boolean = true): List<Channel> {
+    /** Catégories du serveur (direct, films, séries), sans télécharger les listes. */
+    fun categoryNames(): Triple<List<String>, List<String>, List<String>> {
+        val auth = JSONObject(Http.get(api(null), headers()))
+        val ui = auth.optJSONObject("user_info")
+        if (ui == null || ui.str("auth") == "0") throw IOException("Identifiants Xtream refusés")
+        return Triple(
+            categories("get_live_categories").values.toList(),
+            categories("get_vod_categories").values.map { "Films · $it" },
+            categories("get_series_categories").values.map { "Séries · $it" }
+        )
+    }
+
+    /**
+     * Identifiants des catégories à demander une par une (peu de catégories choisies), liste vide = aucune,
+     * null = la liste complète (filtrée ensuite).
+     */
+    private fun wanted(cats: Map<String, String>, prefix: String, f: CatFilter.F?): List<String>? {
+        if (f == null || cats.isEmpty()) return null
+        val ids = cats.filter { (_, n) -> f.allows(prefix + n) }.keys.toList()
+        return if (ids.size == cats.size || ids.size > 30) null else ids
+    }
+
+    /** Liste complète, ou catégorie par catégorie (« &category_id= ») quand peu sont choisies. */
+    private fun fetch(action: String, ids: List<String>?, label: String, keep: Set<String>, f: (Map<String, String>) -> Unit) {
+        if (ids == null) { streamList(api(action), label, keep, f); return }
+        for ((i, id) in ids.withIndex()) {
+            try {
+                streamList(api(action) + "&category_id=" + URLEncoder.encode(id, "UTF-8"), "$label — catégorie ${i + 1}/${ids.size}", keep, f)
+            } catch (e: Exception) {
+                if (ids.size == 1) throw e
+            }
+        }
+    }
+
+    fun channels(withVod: Boolean = true, filter: CatFilter.F? = null): List<Channel> {
         Loading.step("Connexion au serveur Xtream…")
         val auth = JSONObject(Http.get(api(null), headers()))
         val ui = auth.optJSONObject("user_info")
@@ -46,14 +80,16 @@ class XtreamClient(private val s: Source) {
         val out = ArrayList<Channel>()
         Loading.step("Chaînes en direct…", 1, 3)
         val liveCats = categories("get_live_categories")
-        streamList(api("get_live_streams"), "Chaînes en direct (1/3)",
+        fetch("get_live_streams", wanted(liveCats, "", filter), "Chaînes en direct (1/3)",
             setOf("stream_id", "name", "stream_icon", "category_id", "epg_channel_id", "tv_archive", "tv_archive_duration")) { o ->
             val id = o["stream_id"].orEmpty()
+            val grp = liveCats[o["category_id"].orEmpty()] ?: "Divers"
+            if (filter != null && !filter.allows(grp)) return@fetch
             out.add(
                 Channel(
                     key = "${s.id}|L$id", sourceId = s.id, name = o["name"].orEmpty(),
                     url = "$base/live/${s.username}/${s.password}/$id.$ext",
-                    logo = o["stream_icon"].orEmpty(), group = liveCats[o["category_id"].orEmpty()] ?: "Divers",
+                    logo = o["stream_icon"].orEmpty(), group = grp,
                     epgId = o["epg_channel_id"].orEmpty(), userAgent = s.userAgent,
                     archive = if (o["tv_archive"] == "1") (o["tv_archive_duration"]?.toIntOrNull() ?: 1) else 0
                 )
@@ -61,18 +97,21 @@ class XtreamClient(private val s: Source) {
             if (out.size % 500 == 0) Loading.items(out.size)
         }
         Loading.items(out.size)
-        if (!withVod) return out
+        if (!withVod) return if (filter == null) out else out.distinctBy { it.key }
         try {
             Loading.step("Films…", 2, 3)
             val vodCats = categories("get_vod_categories")
-            streamList(api("get_vod_streams"), "Films (2/3)", setOf("stream_id", "name", "stream_icon", "category_id", "container_extension")) { o ->
+            val ids = wanted(vodCats, "Films · ", filter)
+            if (ids?.isEmpty() != true) fetch("get_vod_streams", ids, "Films (2/3)", setOf("stream_id", "name", "stream_icon", "category_id", "container_extension")) { o ->
                 val id = o["stream_id"].orEmpty()
                 val e = o["container_extension"].orEmpty().ifBlank { "mp4" }
+                val grp = "Films · " + (vodCats[o["category_id"].orEmpty()] ?: "Divers")
+                if (filter != null && !filter.allows(grp)) return@fetch
                 out.add(
                     Channel(
                         key = "${s.id}|V$id", sourceId = s.id, name = o["name"].orEmpty(),
                         url = "$base/movie/${s.username}/${s.password}/$id.$e",
-                        logo = o["stream_icon"].orEmpty(), group = "Films · " + (vodCats[o["category_id"].orEmpty()] ?: "Divers"),
+                        logo = o["stream_icon"].orEmpty(), group = grp,
                         userAgent = s.userAgent, isVod = true
                     )
                 )
@@ -81,21 +120,26 @@ class XtreamClient(private val s: Source) {
         } catch (_: Exception) {
         }
         Loading.step("Séries…", 3, 3)
-        try { out.addAll(series()) } catch (_: Exception) {}
+        try { out.addAll(series(filter)) } catch (_: Exception) {}
         Loading.items(out.size)
-        return out
+        // Une chaîne rangée dans plusieurs catégories demandées une par une n'est gardée qu'une fois.
+        return if (filter == null) out else out.distinctBy { it.key }
     }
 
     /** Séries : une entrée par série (url « xtseries:id »), les épisodes sont chargés à l'ouverture. */
-    fun series(): List<Channel> {
+    fun series(filter: CatFilter.F? = null): List<Channel> {
         val cats = categories("get_series_categories")
         val out = ArrayList<Channel>()
-        streamList(api("get_series"), "Séries (3/3)", setOf("series_id", "name", "cover", "category_id")) { o ->
+        val ids = wanted(cats, "Séries · ", filter)
+        if (ids?.isEmpty() == true) return out
+        fetch("get_series", ids, "Séries (3/3)", setOf("series_id", "name", "cover", "category_id")) { o ->
             val id = o["series_id"].orEmpty()
+            val grp = "Séries · " + (cats[o["category_id"].orEmpty()] ?: "Divers")
+            if (filter != null && !filter.allows(grp)) return@fetch
             out.add(
                 Channel(
                     key = "${s.id}|S$id", sourceId = s.id, name = o["name"].orEmpty(), url = "xtseries:$id",
-                    logo = o["cover"].orEmpty(), group = "Séries · " + (cats[o["category_id"].orEmpty()] ?: "Divers"),
+                    logo = o["cover"].orEmpty(), group = grp,
                     userAgent = s.userAgent, isVod = true
                 )
             )

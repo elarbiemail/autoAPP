@@ -11,8 +11,8 @@ android {
         applicationId = "com.elarbi.omniiptv"
         minSdk = 24
         targetSdk = 34
-        versionCode = 50
-        versionName = "1.9.11"
+        versionCode = 51
+        versionName = "1.9.12"
         // Téléviseurs Google TV / Android TV et téléphones : processeurs ARM (garde l'APK léger malgré FFmpeg).
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
     }

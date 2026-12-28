@@ -18,8 +18,15 @@ object M3uParser {
 
     fun parse(text: String, sourceId: String): Result = parseLines(text.lineSequence(), sourceId)
 
-    /** Lecture ligne à ligne (listes très volumineuses sans tout charger en mémoire). */
-    fun parseLines(lines: Sequence<String>, sourceId: String): Result {
+    /**
+     * Lecture ligne à ligne (listes très volumineuses sans tout charger en mémoire).
+     * [keep] (catégorie, contenu à la demande) écarte les catégories non choisies dès la lecture ;
+     * [liveOnly] écarte films et séries.
+     */
+    fun parseLines(
+        lines: Sequence<String>, sourceId: String,
+        keep: ((String, Boolean) -> Boolean)? = null, liveOnly: Boolean = false
+    ): Result {
         var epg = ""
         val out = ArrayList<Channel>()
         val seen = HashSet<String>()
@@ -68,17 +75,22 @@ object M3uParser {
                 }
             }
             val nm = name.ifBlank { a["tvg-name"] ?: url.substringAfterLast('/') }
+            val group = (a["group-title"] ?: grp).substringBefore(';').ifBlank { "Sans catégorie" }
+            val vod = url.contains("/movie/") || url.contains("/series/") || vodExt.containsMatchIn(url) ||
+                a["tvg-type"].orEmpty().lowercase().let { it == "movie" || it == "series" || it == "vod" }
+            if ((liveOnly && vod) || (keep != null && !keep(group, vod))) {
+                a = emptyMap(); name = ""; ua = ""; ref = ""; grp = ""
+                continue
+            }
             var key = "$sourceId|${(url + nm).hashCode()}"
             if (!seen.add(key)) key += "_${out.size}"
-            val group = (a["group-title"] ?: grp).substringBefore(';').ifBlank { "Sans catégorie" }
             out.add(
                 Channel(
                     key = key, sourceId = sourceId, name = nm, url = url,
                     logo = a["tvg-logo"].orEmpty(), group = group, epgId = a["tvg-id"].orEmpty(),
                     userAgent = ua.ifBlank { a["user-agent"].orEmpty() },
                     referer = ref.ifBlank { a["referrer"].orEmpty() },
-                    isVod = url.contains("/movie/") || url.contains("/series/") || vodExt.containsMatchIn(url) ||
-                        a["tvg-type"].orEmpty().lowercase().let { it == "movie" || it == "series" || it == "vod" }
+                    isVod = vod
                 )
             )
             a = emptyMap(); name = ""; ua = ""; ref = ""; grp = ""

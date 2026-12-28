@@ -190,6 +190,29 @@ class AddSourceActivity : FragmentActivity() {
             Repo.applySourceChange(old, s)
             if (!reload) { Ui.toast(this, "Modifications enregistrées"); finish(); return }
         }
+        if (old == null && (s.type == SourceType.XTREAM || s.type == SourceType.STALKER)) {
+            // Nouvelle source : on peut ne télécharger que les catégories utiles (appareils peu puissants).
+            editing = s
+            android.app.AlertDialog.Builder(this).setTitle("Que télécharger de « ${s.name} » ?")
+                .setItems(arrayOf(
+                    "⬇ Tout (chaînes, films et séries)",
+                    "📥 Choisir les catégories d'abord (liste plus légère)",
+                    "📺 Chaînes en direct seulement"
+                )) { _, w ->
+                    when (w) {
+                        0 -> load(s)
+                        1 -> CategoryFilterUi.open(this, s, { load(it) }) {}
+                        else -> { com.elarbi.omniiptv.data.Prefs.liveOnlySources = com.elarbi.omniiptv.data.Prefs.liveOnlySources + s.id; load(s) }
+                    }
+                }
+                .setNegativeButton("Plus tard") { _, _ -> Ui.toast(this, "Source enregistrée : actualisez-la depuis Sources."); finish() }
+                .setCancelable(false).show()
+            return
+        }
+        load(s)
+    }
+
+    private fun load(s: Source) {
         status.text = "Chargement des chaînes…"
         btnSave.isEnabled = false
         ProgressUi.run(this, "Chargement de « ${s.name} »", { Repo.refresh(s) }) { r ->

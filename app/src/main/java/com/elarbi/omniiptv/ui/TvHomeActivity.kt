@@ -585,7 +585,7 @@ open class TvHomeActivity : FragmentActivity() {
                     "du téléviseur, ou un stockage plein.\n\n" +
                     "Espace libre : ${st.free / 1048576} Mo • listes : ${st.lists / 1048576} Mo • guides TV : ${st.guides / 1048576} Mo • " +
                     "images : ${st.images / 1048576} Mo\n\n" +
-                    "Dans Sources, choisissez un portail puis « Chaînes seulement (sans films ni séries) » ou « Vider la liste enregistrée ». " +
+                    "Dans Sources, choisissez « 📥 Alléger : catégories à télécharger », ou pour un portail « Chaînes seulement (sans films ni séries) » ou « Vider la liste enregistrée ». " +
                     "Vous pouvez aussi libérer de l'espace maintenant."
             )
             .setPositiveButton("Libérer de l'espace") { _, _ -> freeSpace() }
@@ -778,13 +778,13 @@ open class TvHomeActivity : FragmentActivity() {
         val src = Repo.sources.firstOrNull { it.id == ids.first() } ?: return
         AlertDialog.Builder(this).setTitle("Liste trop volumineuse")
             .setMessage("La liste de « ${src.name} » (${Repo.listFileSize(src.id) / 1048576} Mo) ne tient pas dans la mémoire de ce téléviseur.\n\n" +
-                "Solution : la recharger avec les chaînes seulement (sans films ni séries), ou la vider.")
+                "Solutions : ne garder que les catégories utiles (les autres sont purgées), ou la recharger avec les chaînes seulement (sans films ni séries).")
             .setPositiveButton("Chaînes seulement") { _, _ ->
                 Prefs.liveOnlySources = Prefs.liveOnlySources + src.id
                 Repo.clearList(src.id)
                 refreshSources(listOf(src))
             }
-            .setNeutralButton("Vider la liste") { _, _ -> Repo.clearList(src.id); dropCache(src.id); show(sec) }
+            .setNeutralButton("Choisir les catégories") { _, _ -> chooseCategories(src) }
             .setNegativeButton("Fermer", null).show()
     }
 
@@ -2192,6 +2192,7 @@ open class TvHomeActivity : FragmentActivity() {
         chip("📲 Recevoir du téléphone", false) { receiveFromPhone() }
         chip("↻ Tout actualiser", false) { refreshAll(onlyShown = false) }
         chip("♻ Libérer de l'espace", false) { freeSpace() }
+        chip("📥 Alléger : catégories à télécharger", false) { lightenSources() }
         chip("📶 Tester les sources", false) { startActivity(Intent(this, DiagnosticActivity::class.java).putExtra("mode", "sources")) }
         chip("Dépôts", false) { startActivity(Intent(this, ReposActivity::class.java)) }
         chip("Listes gratuites", false) { startActivity(Intent(this, FreeSearchActivity::class.java)) }
@@ -2229,6 +2230,7 @@ open class TvHomeActivity : FragmentActivity() {
                 val last = Repo.lastRefresh(s.id)
                 (v.getChildAt(2) as TextView).text = (if (last > 0) "Mise à jour : " +
                     SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.FRANCE).format(Date(last)) else "Jamais actualisée") +
+                    com.elarbi.omniiptv.data.CatFilter.summary(s.id).let { if (it.isNotBlank()) "  •  📥 $it" else "" } +
                     Repo.lastDiff(s.id).let { if (it.isNotBlank()) "  •  $it" else "" }
                 return v
             }
@@ -2271,6 +2273,8 @@ open class TvHomeActivity : FragmentActivity() {
             invalidate()
         }
         opts += "🗂 Gérer les catégories et chaînes" to { mgrSource = s.id; mgrGroup = null; show(Sec.LISTS); focusContent() }
+        if (CategoryFilterUi.supported(s)) opts += ("📥 Catégories à télécharger (alléger la liste)" +
+            com.elarbi.omniiptv.data.CatFilter.summary(s.id).let { if (it.isNotBlank()) " — $it" else "" }) to { chooseCategories(s) }
         if (s.type == SourceType.XTREAM || s.type == SourceType.STALKER || s.type == SourceType.M3U) {
             val liveOnly = s.id in Prefs.liveOnlySources
             opts += (if (liveOnly) "🎬 Charger aussi les films et séries" else "📺 Chaînes seulement (sans films ni séries)") to {
@@ -2344,6 +2348,29 @@ open class TvHomeActivity : FragmentActivity() {
 
     private fun addSource(t: SourceType) =
         startActivity(Intent(this, AddSourceActivity::class.java).putExtra("type", t.name))
+
+    /** Catégories à télécharger d'une source : le reste est purgé et n'est plus téléchargé. */
+    private fun chooseCategories(s: Source) {
+        CategoryFilterUi.open(this, s, { refreshSources(listOf(it)) }) { dropCache(s.id); invalidate(); if (sec == Sec.SOURCES) show(Sec.SOURCES) }
+    }
+
+    private fun lightenSources() {
+        val l = Repo.sources.filter { CategoryFilterUi.supported(it) }
+        when (l.size) {
+            0 -> Ui.toast(this, "Aucune source avec des catégories (M3U, Xtream ou portail MAC).")
+            1 -> chooseCategories(l[0])
+            else -> {
+                val labels = l.map { s ->
+                    val size = Repo.listFileSize(s.id) / 1048576.0
+                    "${typeIcon(s.type)}  ${s.name}   (" + String.format(Locale.FRANCE, "%.1f Mo", size) +
+                        com.elarbi.omniiptv.data.CatFilter.summary(s.id).let { if (it.isNotBlank()) " • $it" else "" } + ")"
+                }
+                AlertDialog.Builder(this).setTitle("📥 Quelle source alléger ?")
+                    .setItems(labels.toTypedArray()) { _, w -> chooseCategories(l[w]) }
+                    .setNegativeButton("Fermer", null).show()
+            }
+        }
+    }
 
     private fun refreshSources(list: List<Source>) {
         if (list.isEmpty()) return
